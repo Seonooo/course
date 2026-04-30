@@ -8,6 +8,7 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
 import com.example.course.common.exception.UnauthorizedException;
+import com.example.course.common.exception.UnauthorizedException.Reason;
 import com.example.course.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -33,17 +34,23 @@ public class LoginUserArgumentResolver implements HandlerMethodArgumentResolver 
       NativeWebRequest webRequest,
       WebDataBinderFactory binderFactory) {
     String value = webRequest.getHeader(USER_ID_HEADER);
-    if (value == null || value.isBlank()) {
-      throw new UnauthorizedException("X-User-Id 헤더가 필요합니다.");
+    if (value == null) {
+      throw new UnauthorizedException(Reason.MISSING);
+    }
+    if (value.isBlank()) {
+      throw new UnauthorizedException(Reason.INVALID_FORMAT);
     }
     Long userId;
     try {
       userId = Long.parseLong(value.trim());
     } catch (NumberFormatException e) {
-      throw new UnauthorizedException("X-User-Id 헤더 값이 올바르지 않습니다.");
+      throw new UnauthorizedException(Reason.INVALID_FORMAT);
+    }
+    if (userId <= 0) {
+      throw new UnauthorizedException(Reason.INVALID_FORMAT);
     }
     if (!userRepository.existsById(userId)) {
-      throw new UnauthorizedException("회원 정보를 확인할 수 없습니다.");
+      throw new UnauthorizedException(Reason.USER_NOT_FOUND);
     }
     return userId;
   }

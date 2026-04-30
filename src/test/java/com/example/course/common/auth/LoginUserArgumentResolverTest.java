@@ -15,6 +15,7 @@ import org.springframework.core.MethodParameter;
 import org.springframework.web.context.request.NativeWebRequest;
 
 import com.example.course.common.exception.UnauthorizedException;
+import com.example.course.common.exception.UnauthorizedException.Reason;
 import com.example.course.user.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,42 +28,58 @@ class LoginUserArgumentResolverTest {
   @InjectMocks private LoginUserArgumentResolver resolver;
 
   @Test
-  @DisplayName("[SC-COURSE-03] X-User-Id 헤더 누락 → UnauthorizedException")
+  @DisplayName("[SC-COURSE-03] X-User-Id 헤더 누락 → UnauthorizedException(MISSING)")
   void 헤더_누락() {
     when(webRequest.getHeader("X-User-Id")).thenReturn(null);
 
     assertThatThrownBy(() -> resolver.resolveArgument(parameter, null, webRequest, null))
-        .isInstanceOf(UnauthorizedException.class)
-        .hasMessageContaining("X-User-Id");
+        .isInstanceOfSatisfying(
+            UnauthorizedException.class, e -> assertThat(e.getReason()).isEqualTo(Reason.MISSING));
   }
 
   @Test
-  @DisplayName("X-User-Id 헤더 빈 문자열 → UnauthorizedException")
+  @DisplayName("X-User-Id 헤더 빈 문자열 → UnauthorizedException(INVALID_FORMAT)")
   void 헤더_빈문자열() {
     when(webRequest.getHeader("X-User-Id")).thenReturn("   ");
 
     assertThatThrownBy(() -> resolver.resolveArgument(parameter, null, webRequest, null))
-        .isInstanceOf(UnauthorizedException.class);
+        .isInstanceOfSatisfying(
+            UnauthorizedException.class,
+            e -> assertThat(e.getReason()).isEqualTo(Reason.INVALID_FORMAT));
   }
 
   @Test
-  @DisplayName("X-User-Id 정수 아님 → UnauthorizedException")
+  @DisplayName("X-User-Id 정수 아님 → UnauthorizedException(INVALID_FORMAT)")
   void 정수_아님() {
     when(webRequest.getHeader("X-User-Id")).thenReturn("abc");
 
     assertThatThrownBy(() -> resolver.resolveArgument(parameter, null, webRequest, null))
-        .isInstanceOf(UnauthorizedException.class)
-        .hasMessageContaining("올바르지");
+        .isInstanceOfSatisfying(
+            UnauthorizedException.class,
+            e -> assertThat(e.getReason()).isEqualTo(Reason.INVALID_FORMAT));
   }
 
   @Test
-  @DisplayName("회원이 존재하지 않는 ID → UnauthorizedException")
+  @DisplayName("X-User-Id 음수/0 → UnauthorizedException(INVALID_FORMAT)")
+  void 음수_또는_0() {
+    when(webRequest.getHeader("X-User-Id")).thenReturn("-1");
+
+    assertThatThrownBy(() -> resolver.resolveArgument(parameter, null, webRequest, null))
+        .isInstanceOfSatisfying(
+            UnauthorizedException.class,
+            e -> assertThat(e.getReason()).isEqualTo(Reason.INVALID_FORMAT));
+  }
+
+  @Test
+  @DisplayName("회원이 존재하지 않는 ID → UnauthorizedException(USER_NOT_FOUND)")
   void 회원_미존재() {
     when(webRequest.getHeader("X-User-Id")).thenReturn("999");
     when(userRepository.existsById(999L)).thenReturn(false);
 
     assertThatThrownBy(() -> resolver.resolveArgument(parameter, null, webRequest, null))
-        .isInstanceOf(UnauthorizedException.class);
+        .isInstanceOfSatisfying(
+            UnauthorizedException.class,
+            e -> assertThat(e.getReason()).isEqualTo(Reason.USER_NOT_FOUND));
   }
 
   @Test

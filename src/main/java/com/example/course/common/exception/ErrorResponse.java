@@ -13,6 +13,6 @@ public record ErrorResponse(String code, String message, Map<String, Object> det
   }
 
   public static ErrorResponse from(DomainException e) {
-    return new ErrorResponse(e.code(), e.getMessage(), null);
+    return new ErrorResponse(e.code(), e.getMessage(), e.getDetails());
   }
 }

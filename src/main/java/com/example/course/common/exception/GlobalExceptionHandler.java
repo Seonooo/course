@@ -20,7 +20,7 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(DomainException.class)
   public ResponseEntity<ErrorResponse> handleDomainException(DomainException e) {
-    return ResponseEntity.status(e.httpStatus()).body(ErrorResponse.of(e.code(), e.getMessage()));
+    return ResponseEntity.status(e.httpStatus()).body(ErrorResponse.from(e));
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
