@@ -3,7 +3,9 @@ package com.example.course.course.repository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.example.course.course.domain.Course;
 import com.example.course.course.dto.CourseListItem;
@@ -30,4 +32,14 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
       ORDER BY (c.enrollmentCount * 1.0 / c.maxCapacity) DESC
       """)
   Page<CourseListItem> findCourseListItemsByRate(Pageable pageable);
+
+  @Modifying(clearAutomatically = true)
+  @Query(
+      """
+      UPDATE Course c
+         SET c.enrollmentCount = c.enrollmentCount + 1
+       WHERE c.id = :courseId
+         AND c.enrollmentCount < c.maxCapacity
+      """)
+  int increaseEnrollmentCount(@Param("courseId") Long courseId);
 }
