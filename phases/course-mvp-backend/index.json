@@ -70,12 +70,12 @@
       "id": "step4",
       "title": "Enrollment 단일 신청 — 조건부 UPDATE 정원 보장",
       "file": "step4.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-04-30T16:10:00+00:00",
+      "completed_at": "2026-04-30T07:14:13+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "Enrollment 단일 신청 인프라: Entity + UNIQUE + EnrollmentResult sealed + 조건부 UPDATE(@Modifying) + SingleEnrollmentExecutor(REQUIRES_NEW) + EnrollmentService(루프 + DataIntegrityViolation catch). 사전 existsBy + race throw 패턴(rollback-only 회피). 13 tests pass. SC-ENROLL-01/02/03/04/05/06/07 통과.",
       "ac_commands": [
         "./gradlew build",
         "./gradlew test --tests \"*Enrollment*\" --tests \"!*Concurrency*\" --tests \"!*Idempotency*\""

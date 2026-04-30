@@ -50,17 +50,18 @@
   - `@Transactional(propagation = Propagation.REQUIRES_NEW)` 메서드
   - 흐름:
     1. `courseRepository.findById(courseId)` — 없으면 `Failure(COURSE_NOT_FOUND)` 반환
-    2. `userRepository.getReferenceById(userId)` (프록시; ID만 필요)
-    3. `courseRepository.increaseEnrollmentCount(courseId)` — 영향 0이면 `Failure(COURSE_FULL)` 반환
-    4. `Enrollment.create(user, course)` → `enrollmentRepository.save(...)`
-    5. `DataIntegrityViolationException` catch → `Failure(DUPLICATE_ENROLLMENT)` 반환 (UNIQUE 위반 시)
+    2. **`enrollmentRepository.existsByUserIdAndCourseId(userId, courseId)` 사전 검증** — 있으면 `Failure(DUPLICATE_ENROLLMENT)` 반환 (race window 좁힘)
+    3. `userRepository.getReferenceById(userId)` (프록시; ID만 필요)
+    4. `courseRepository.increaseEnrollmentCount(courseId)` — 영향 0이면 `Failure(COURSE_FULL)` 반환
+    5. `Enrollment.create(user, course)` → `enrollmentRepository.save(...)`
     6. 성공 시 `Success(courseId, id, enrolledAt)` 반환
-  - **트랜잭션 롤백 정책**: 실패 결과 반환 시점에 트랜잭션 자동 커밋되도록 — 예외를 throw하지 말고 결과 객체로 반환. 단 단계 4에서 INSERT 실패가 DataIntegrityViolation 외 다른 예외라면 throw 허용 (롤백)
+  - **트랜잭션 롤백 정책**: 실패는 결과 객체로 반환 + 트랜잭션 정상 커밋 (조건부 UPDATE 카운터는 단계 4에서 0이면 카운터 미증가). 단계 5에서 race로 인한 `DataIntegrityViolationException` 발생 시 **throw 허용** — REQUIRES_NEW 트랜잭션 자동 롤백(카운터 +1도 함께 롤백)되며, 외부 `EnrollmentService` 루프에서 catch하여 `Failure(DUPLICATE_ENROLLMENT)` 누적 (Spring `@Transactional` rollback-only 메커니즘 회피)
 
 ### Service (`com.example.course.enrollment.service`)
 - `EnrollmentService.enroll(Long userId, List<Long> courseIds): MultiEnrollmentResponse`
   - `@Transactional` 사용 **금지** — REQUIRES_NEW의 부모 트랜잭션을 만들지 않는다
   - courseIds를 순차 순회하며 `executor.enrollOne(userId, id)` 호출
+  - **try-catch `DataIntegrityViolationException`** → `Failure(DUPLICATE_ENROLLMENT)` 누적 (race로 인한 UNIQUE 위반 처리)
   - 결과 누적 후 `MultiEnrollmentResponse` 조립
   - **결과 순서는 요청 courseIds 순서를 유지**
 
