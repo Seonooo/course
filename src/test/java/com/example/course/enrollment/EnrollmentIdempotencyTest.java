@@ -1,0 +1,229 @@
+package com.example.course.enrollment;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+
+import com.example.course.common.idempotency.IdempotencyKeyEntity;
+import com.example.course.common.idempotency.IdempotencyKeyRepository;
+import com.example.course.common.idempotency.IdempotencyStatus;
+import com.example.course.course.dto.CourseResponse;
+import com.example.course.course.dto.CreateCourseRequest;
+import com.example.course.course.repository.CourseRepository;
+import com.example.course.enrollment.dto.EnrollmentRequest;
+import com.example.course.enrollment.repository.EnrollmentRepository;
+import com.example.course.user.domain.UserType;
+import com.example.course.user.dto.SignUpRequest;
+import com.example.course.user.repository.UserRepository;
+import com.example.course.user.service.UserService;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class EnrollmentIdempotencyTest {
+
+  private static final String IDEM_KEY = "abc-123";
+  private static final String API_URL = "/api/enrollments";
+  private static final String API_METHOD = "POST";
+
+  @Autowired private TestRestTemplate restTemplate;
+  @Autowired private UserService userService;
+  @Autowired private UserRepository userRepository;
+  @Autowired private CourseRepository courseRepository;
+  @Autowired private EnrollmentRepository enrollmentRepository;
+  @Autowired private IdempotencyKeyRepository idempotencyKeyRepository;
+
+  private Long instructorId;
+  private Long studentId;
+  private Long courseId;
+
+  @BeforeEach
+  void setup() {
+    instructorId =
+        userService
+            .signUp(
+                new SignUpRequest("강사", "i@x.com", "010-1111-1111", "Pass12", UserType.INSTRUCTOR))
+            .id();
+    studentId =
+        userService
+            .signUp(new SignUpRequest("학생", "s@x.com", "010-2222-2222", "Pass12", UserType.STUDENT))
+            .id();
+    HttpHeaders h = new HttpHeaders();
+    h.set("X-User-Id", instructorId.toString());
+    courseId =
+        restTemplate
+            .postForEntity(
+                "/api/courses",
+                new HttpEntity<>(new CreateCourseRequest("c", 10, 0), h),
+                CourseResponse.class)
+            .getBody()
+            .id();
+  }
+
+  @AfterEach
+  void cleanup() {
+    idempotencyKeyRepository.deleteAll();
+    enrollmentRepository.deleteAll();
+    courseRepository.deleteAll();
+    userRepository.deleteAll();
+  }
+
+  private HttpHeaders headers(String idemKey) {
+    HttpHeaders h = new HttpHeaders();
+    h.set("X-User-Id", studentId.toString());
+    if (idemKey != null) {
+      h.set("Idempotency-Key", idemKey);
+    }
+    h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+    return h;
+  }
+
+  private ResponseEntity<String> enroll(String idemKey, List<Long> ids) {
+    return restTemplate.postForEntity(
+        API_URL, new HttpEntity<>(new EnrollmentRequest(ids), headers(idemKey)), String.class);
+  }
+
+  @Test
+  @DisplayName("[SC-ENROLL-IDEMPOTENT-01] 동일 키 + 동일 본문 재요청 → 첫 응답 그대로 반환, DB 변경 없음")
+  void enroll_동일_키_재요청_캐시_반환() {
+    ResponseEntity<String> first = enroll(IDEM_KEY, List.of(courseId));
+    int firstCount = courseRepository.findById(courseId).orElseThrow().getEnrollmentCount();
+
+    ResponseEntity<String> second = enroll(IDEM_KEY, List.of(courseId));
+
+    assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(second.getBody()).isEqualTo(first.getBody());
+    assertThat(courseRepository.findById(courseId).orElseThrow().getEnrollmentCount())
+        .isEqualTo(firstCount);
+    assertThat(enrollmentRepository.count()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("[SC-ENROLL-IDEMPOTENT-02] 동일 키 + 다른 본문 → 422 IDEMPOTENT_REQUEST_MISMATCH")
+  void enroll_동일_키_다른_본문_422() {
+    enroll(IDEM_KEY, List.of(courseId));
+
+    HttpHeaders h = new HttpHeaders();
+    h.set("X-User-Id", instructorId.toString());
+    Long otherCourse =
+        restTemplate
+            .postForEntity(
+                "/api/courses",
+                new HttpEntity<>(new CreateCourseRequest("c2", 10, 0), h),
+                CourseResponse.class)
+            .getBody()
+            .id();
+
+    ResponseEntity<String> resp = enroll(IDEM_KEY, List.of(otherCourse));
+
+    assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+    assertThat(resp.getBody()).contains("IDEMPOTENT_REQUEST_MISMATCH");
+  }
+
+  @Test
+  @DisplayName(
+      "[SC-ENROLL-IDEMPOTENT-03] 처리 중(IN_PROGRESS) 동일 키 재요청 → 409 IDEMPOTENT_REQUEST_PROCESSING")
+  void enroll_처리중_재요청_409() {
+    // 사전에 IN_PROGRESS 레코드 직접 삽입 (실제 처리 중 상황 모사)
+    idempotencyKeyRepository.saveAndFlush(
+        IdempotencyKeyEntity.builder()
+            .userId(studentId)
+            .idempotencyKey(IDEM_KEY)
+            .requestUrl(API_URL)
+            .httpMethod(API_METHOD)
+            .requestHash("any-hash")
+            .status(IdempotencyStatus.IN_PROGRESS)
+            .createdAt(Instant.now())
+            .build());
+
+    ResponseEntity<String> resp = enroll(IDEM_KEY, List.of(courseId));
+
+    assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(resp.getBody()).contains("IDEMPOTENT_REQUEST_PROCESSING");
+  }
+
+  static Stream<Arguments> invalidIdemKeys() {
+    return Stream.of(
+        Arguments.of("빈 문자열", ""),
+        Arguments.of("공백만", "   "),
+        Arguments.of("공백 포함", "key with space"),
+        Arguments.of("301자 초과", "x".repeat(301)));
+  }
+
+  @DisplayName("[SC-ENROLL-IDEMPOTENT-04] 멱등키 형식 오류 → 400 INVALID_IDEMPOTENCY_KEY")
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("invalidIdemKeys")
+  void enroll_멱등키_형식_오류(String desc, String key) {
+    ResponseEntity<String> resp = enroll(key, List.of(courseId));
+
+    assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(resp.getBody()).contains("INVALID_IDEMPOTENCY_KEY");
+  }
+
+  @Test
+  @DisplayName("[SC-ENROLL-IDEMPOTENT-05] TTL 만료 후 동일 키 재사용 → 새로 처리 (lazy 검증)")
+  void enroll_TTL_만료_후_재처리() {
+    // 25시간 전 COMPLETED 레코드 직접 삽입
+    Instant longAgo = Instant.now().minus(Duration.ofHours(25));
+    idempotencyKeyRepository.saveAndFlush(
+        IdempotencyKeyEntity.builder()
+            .userId(studentId)
+            .idempotencyKey(IDEM_KEY)
+            .requestUrl(API_URL)
+            .httpMethod(API_METHOD)
+            .requestHash("old-hash")
+            .status(IdempotencyStatus.COMPLETED)
+            .responseStatus(200)
+            .responseBody("{\"stale\":true}")
+            .createdAt(longAgo)
+            .completedAt(longAgo)
+            .build());
+
+    ResponseEntity<String> resp = enroll(IDEM_KEY, List.of(courseId));
+
+    assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(resp.getBody()).doesNotContain("\"stale\":true");
+    assertThat(resp.getBody()).contains("SUCCESS");
+    assertThat(enrollmentRepository.count()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("[SC-ENROLL-IDEMPOTENT-06] IN_PROGRESS 30초 초과 → stale 처리 후 새 처리")
+  void enroll_IN_PROGRESS_30초_초과_stale_처리() {
+    // 31초 전 IN_PROGRESS 레코드 (서버 크래시 등으로 stale)
+    Instant longAgo = Instant.now().minus(Duration.ofSeconds(31));
+    idempotencyKeyRepository.saveAndFlush(
+        IdempotencyKeyEntity.builder()
+            .userId(studentId)
+            .idempotencyKey(IDEM_KEY)
+            .requestUrl(API_URL)
+            .httpMethod(API_METHOD)
+            .requestHash("any-hash")
+            .status(IdempotencyStatus.IN_PROGRESS)
+            .createdAt(longAgo)
+            .build());
+
+    ResponseEntity<String> resp = enroll(IDEM_KEY, List.of(courseId));
+
+    assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(resp.getBody()).contains("SUCCESS");
+    assertThat(enrollmentRepository.count()).isEqualTo(1);
+  }
+}

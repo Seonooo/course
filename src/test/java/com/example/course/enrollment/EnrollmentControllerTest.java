@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.example.course.common.auth.LoginUserArgumentResolver;
 import com.example.course.common.config.WebConfig;
 import com.example.course.common.exception.GlobalExceptionHandler;
+import com.example.course.common.idempotency.IdempotencyService;
 import com.example.course.enrollment.controller.EnrollmentController;
 import com.example.course.enrollment.dto.EnrollmentSummary;
 import com.example.course.enrollment.dto.MultiEnrollmentResponse;
@@ -38,6 +39,8 @@ class EnrollmentControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private EnrollmentService enrollmentService;
+
+  @MockitoBean private IdempotencyService idempotencyService;
 
   @MockitoBean private UserRepository userRepository;
 

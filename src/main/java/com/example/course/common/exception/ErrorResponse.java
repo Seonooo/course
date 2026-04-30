@@ -11,4 +11,8 @@ public record ErrorResponse(String code, String message, Map<String, Object> det
   public static ErrorResponse of(String code, String message, Map<String, Object> details) {
     return new ErrorResponse(code, message, details);
   }
+
+  public static ErrorResponse from(DomainException e) {
+    return new ErrorResponse(e.code(), e.getMessage(), null);
+  }
 }
