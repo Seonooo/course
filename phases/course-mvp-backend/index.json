@@ -100,12 +100,12 @@
       "id": "step6",
       "title": "Idempotency 컴포넌트 — 분리 트랜잭션 + 8KB 상한 + 정리 전략",
       "file": "step6.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-04-30T16:30:00+00:00",
+      "completed_at": "2026-04-30T07:43:35+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "Idempotency 컴포넌트: Entity + Service(precheck/complete/discard, lazy TTL 검증 추가) + CleanupJob + REQUIRES_NEW 분리 트랜잭션 + 8KB 상한 + 본문 SHA-256. EnrollmentController 통합(byte[] cached 응답). 18 tests pass. SC-ENROLL-IDEMPOTENT-01~06.",
       "ac_commands": [
         "./gradlew build",
         "./gradlew test --tests \"*Idempotency*\""
