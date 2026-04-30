@@ -307,7 +307,7 @@ Scenario Outline: 비밀번호 길이 정책 위반 [SC-USER-03]
     | password    | length | expectedReason       |
     | "Ab1"       | 3      | 최소 6자 미만        |
     | "Abc12"     | 5      | 최소 6자 미만        |
-    | "Abcd12345A"| 11     | 최대 10자 초과       |
+    | "Abcd12345AB"| 11    | 최대 10자 초과       |
     | ""          | 0      | 빈 문자열            |
 ```
 
