@@ -4,7 +4,7 @@
   "branch": "feat/swagger-ui-integration",
   "created_at": "2026-05-01T00:00:00+00:00",
   "started_at": "2026-05-01T01:30:00+00:00",
-  "completed_at": null,
+  "completed_at": "2026-05-01T01:42:00+00:00",
   "steps": [
     {
       "id": "step0",
@@ -25,12 +25,12 @@
       "id": "step1",
       "title": "컨트롤러 어노테이션 최소화 + README/run.md 안내",
       "file": "step1.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-05-01T01:40:00+00:00",
+      "completed_at": "2026-05-01T01:42:00+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "UserController/CourseController/EnrollmentController에 @Tag(api-spec.md §X 링크) + @Operation(summary 한 줄) 최소 어노테이션. README에 Swagger UI 접속 안내 (실행 순서 5번) + SoT 명시. run.md §3.5 Swagger UI 섹션 신설(접속 경로 + 어노테이션 정책). 4개 endpoint 모두 summary 자동 추출 검증.",
       "ac_commands": [
         "./gradlew build",
         "./gradlew test"
