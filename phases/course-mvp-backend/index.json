@@ -40,12 +40,12 @@
       "id": "step2",
       "title": "Course 도메인 — 강의 등록 + 목록 조회 (3가지 정렬)",
       "file": "step2.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-04-30T15:20:00+00:00",
+      "completed_at": "2026-04-30T06:42:57+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "Course 도메인: POST /api/courses(강사 전용) + GET /api/courses(3 정렬: recent/popular/rate) + DTO Projection + N+1 미발생 검증(2 쿼리). 신규 예외 3개 자동 매핑. PageResponse<T>는 common.dto로 공통화. SC-COURSE-03은 step3 영역으로 이동. 회귀 포함 모든 테스트 pass.",
       "ac_commands": [
         "./gradlew build",
         "./gradlew test --tests \"*Course*\""
