@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -55,9 +56,29 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(HttpMessageNotReadableException.class)
   public ResponseEntity<ErrorResponse> handleNotReadable(HttpMessageNotReadableException e) {
-    // JSON 파싱 실패 (잘못된 본문, 인코딩 오류, 알 수 없는 enum 값 등) → 400
+    // JSON 파싱 실패 (잘못된 본문, 인코딩 오류, 알 수 없는 enum 값 등) → 400.
+    // 빈 본문은 EMPTY_BODY, 그 외는 MALFORMED_BODY로 details.reason 분기.
+    boolean empty = isEmptyBody(e);
+    String reason = empty ? "EMPTY_BODY" : "MALFORMED_BODY";
+    String message = empty ? "요청 본문이 비어있습니다." : "요청 본문을 파싱할 수 없습니다.";
     return ResponseEntity.badRequest()
-        .body(ErrorResponse.of("INVALID_REQUEST", "요청 본문을 파싱할 수 없습니다."));
+        .body(ErrorResponse.of("INVALID_REQUEST", message, Map.of("reason", reason)));
+  }
+
+  @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+  public ResponseEntity<ErrorResponse> handleUnsupportedMediaType(
+      HttpMediaTypeNotSupportedException e) {
+    // Content-Type 누락/미지원 → 415.
+    Map<String, Object> details =
+        Map.of("reason", "UNSUPPORTED_MEDIA_TYPE", "supported", List.of("application/json"));
+    return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+        .body(ErrorResponse.of("INVALID_REQUEST", "지원하지 않는 Content-Type입니다.", details));
+  }
+
+  private static boolean isEmptyBody(HttpMessageNotReadableException e) {
+    String msg = e.getMessage();
+    return msg != null
+        && (msg.contains("Required request body is missing") || msg.contains("No content to map"));
   }
 
   @ExceptionHandler(Exception.class)
