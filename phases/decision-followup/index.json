@@ -71,12 +71,12 @@
       "id": "step4",
       "title": "Idempotency 16KB 상향 + LARGE 시나리오 (결정 ⑥)",
       "file": "step4.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-05-01T01:21:00+00:00",
+      "completed_at": "2026-05-01T01:25:30+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "IdempotencyPolicy.RESPONSE_BODY_MAX_BYTES = 16*1024(16384) + IdempotencyKeyEntity.responseBody @Column(length=16384). docs(erd/concurrency) VARCHAR(16000)→16384 정정. IdempotencyServiceTest 8KB→16KB + 경계 캐시 적용 신설. EnrollmentIdempotencyTest SC-ENROLL-IDEMPOTENT-LARGE-01 신설(precheck+complete 16KB+ 시뮬레이션→캐시 미적용→재요청 R3 방어). 회귀 통과.",
       "ac_commands": [
         "./gradlew build",
         "./gradlew test --tests \"*Idempotency*\""
