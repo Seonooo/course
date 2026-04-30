@@ -129,12 +129,12 @@
       "id": "step8",
       "title": "마무리 — run.md 검증, README, 샘플 데이터",
       "file": "step8.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-04-30T17:00:00+00:00",
+      "completed_at": "2026-04-30T14:58:15+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "마무리: README(지도형 4섹션) + data.sql(시연 샘플) + application.yml(sql.init.mode + defer-datasource-initialization) + GlobalExceptionHandler 보강(fallback 로깅 + HttpMessageNotReadable 4xx 매핑). 시연 검증 중 발견된 함정 자산화: coding.md §6 Global Handler 룰, run.md §8 Windows curl 트러블슈팅. cURL 4개 API + 권한 거부 + JSON parse 실패 모두 의도대로 응답. task 완료.",
       "ac_commands": [
         "./gradlew clean build",
         "./gradlew spotlessCheck"
