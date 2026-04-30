@@ -1,0 +1,30 @@
+# Claude Code local settings
+.claude/settings.local.json
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Build outputs
+build/
+target/
+out/
+
+# Gradle
+.gradle/
+
+# Maven
+!.mvn/wrapper/maven-wrapper.jar
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Python (scripts/execute.py 캐시)
+__pycache__/
+*.pyc
