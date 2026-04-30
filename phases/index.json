@@ -9,6 +9,26 @@
       "step_count": 9,
       "branch": "feat/course-mvp-backend",
       "phases_dir": "phases/course-mvp-backend"
+    },
+    {
+      "id": "decision-followup",
+      "name": "결정 9개 코드 반영",
+      "description": "엣지케이스 논의 합의(이메일 정규화·X-User-Id 힌트·정렬 tiebreaker·courseIds 정책·16KB·Content-Type)를 코드에 반영",
+      "status": "pending",
+      "created_at": "2026-05-01T00:00:00+00:00",
+      "step_count": 6,
+      "branch": "feat/decision-followup",
+      "phases_dir": "phases/decision-followup"
+    },
+    {
+      "id": "swagger-ui-integration",
+      "name": "Swagger UI 도입",
+      "description": "springdoc-openapi 의존성 + 컨트롤러 어노테이션 최소화 + 라이브 테스트 surface 제공. SoT는 api-spec.md 유지",
+      "status": "pending",
+      "created_at": "2026-05-01T00:00:00+00:00",
+      "step_count": 2,
+      "branch": "feat/swagger-ui-integration",
+      "phases_dir": "phases/swagger-ui-integration"
     }
   ]
 }
