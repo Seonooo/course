@@ -3,7 +3,9 @@ package com.example.course.enrollment.dto;
 import java.time.Instant;
 
 import com.example.course.enrollment.domain.EnrollmentResult;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record EnrollmentItemResponse(
     Long courseId,
     String status,
