@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.example.course.common.exception.GlobalExceptionHandler;
 import com.example.course.course.controller.CourseController;
 import com.example.course.course.service.CourseService;
+import com.example.course.user.repository.UserRepository;
 
 @WebMvcTest(CourseController.class)
 @Import(GlobalExceptionHandler.class)
@@ -28,12 +29,15 @@ class CourseListControllerTest {
 
   @MockitoBean private CourseService courseService;
 
+  @MockitoBean private UserRepository userRepository;
+
   static Stream<Arguments> invalidParams() {
     return Stream.of(
         Arguments.of("음수 페이지", "?page=-1"),
         Arguments.of("size 0", "?size=0"),
         Arguments.of("size 101", "?size=101"),
-        Arguments.of("미지원 sort", "?sort=unknown"));
+        Arguments.of("미지원 sort", "?sort=unknown"),
+        Arguments.of("page 정수 아님", "?page=abc"));
   }
 
   @DisplayName("[SC-COURSE-LIST-03] 페이지/정렬 파라미터 오류 → 400 INVALID_PAGE_PARAMETER")

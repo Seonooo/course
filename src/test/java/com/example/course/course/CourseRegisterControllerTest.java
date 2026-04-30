@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.stream.Stream;
 
 import org.hamcrest.Matchers;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,19 +24,29 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.example.course.common.auth.LoginUserArgumentResolver;
+import com.example.course.common.config.WebConfig;
 import com.example.course.common.exception.GlobalExceptionHandler;
 import com.example.course.course.controller.CourseController;
 import com.example.course.course.dto.CourseResponse;
 import com.example.course.course.dto.InstructorSummary;
 import com.example.course.course.service.CourseService;
+import com.example.course.user.repository.UserRepository;
 
 @WebMvcTest(CourseController.class)
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, WebConfig.class, LoginUserArgumentResolver.class})
 class CourseRegisterControllerTest {
 
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private CourseService courseService;
+
+  @MockitoBean private UserRepository userRepository;
+
+  @BeforeEach
+  void authPass() {
+    when(userRepository.existsById(anyLong())).thenReturn(true);
+  }
 
   @Test
   @DisplayName("강의 등록 정상 응답 — 슬라이스 (서비스 mock)")
@@ -95,5 +106,15 @@ class CourseRegisterControllerTest {
         .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
         .andExpect(
             jsonPath("$.details.violations[*].field").value(Matchers.hasItem(expectedField)));
+  }
+
+  @Test
+  @DisplayName("[SC-COURSE-03] X-User-Id 헤더 누락 시 401 UNAUTHORIZED")
+  void register_X_User_Id_누락() throws Exception {
+    String body = "{\"title\":\"스프링\",\"maxCapacity\":10,\"price\":50000}";
+    mockMvc
+        .perform(post("/api/courses").contentType(MediaType.APPLICATION_JSON).content(body))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
   }
 }

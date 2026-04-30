@@ -26,6 +26,7 @@ import com.example.course.common.exception.GlobalExceptionHandler;
 import com.example.course.user.controller.UserController;
 import com.example.course.user.domain.UserType;
 import com.example.course.user.dto.UserResponse;
+import com.example.course.user.repository.UserRepository;
 import com.example.course.user.service.UserService;
 
 @WebMvcTest(UserController.class)
@@ -35,6 +36,8 @@ class UserSignUpControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private UserService userService;
+
+  @MockitoBean private UserRepository userRepository;
 
   @Test
   @DisplayName("[SC-USER-01] 정상 가입 시 201 + UserResponse")

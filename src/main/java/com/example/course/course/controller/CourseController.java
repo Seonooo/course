@@ -7,11 +7,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.course.common.auth.LoginUser;
 import com.example.course.common.dto.PageResponse;
 import com.example.course.common.exception.InvalidPageParameterException;
 import com.example.course.course.domain.CourseSort;
@@ -33,7 +33,7 @@ public class CourseController {
 
   @PostMapping
   public ResponseEntity<CourseResponse> createCourse(
-      @RequestHeader("X-User-Id") Long userId, @Valid @RequestBody CreateCourseRequest request) {
+      @LoginUser Long userId, @Valid @RequestBody CreateCourseRequest request) {
     CourseResponse response = courseService.createCourse(userId, request);
     return ResponseEntity.status(HttpStatus.CREATED).body(response);
   }

@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.course.common.dto.PageResponse;
 import com.example.course.common.exception.ForbiddenException;
+import com.example.course.common.exception.UnauthorizedException;
 import com.example.course.course.domain.Course;
 import com.example.course.course.domain.CourseSort;
 import com.example.course.course.dto.CourseListItem;
@@ -15,7 +16,6 @@ import com.example.course.course.dto.CourseResponse;
 import com.example.course.course.dto.CreateCourseRequest;
 import com.example.course.course.repository.CourseRepository;
 import com.example.course.user.domain.User;
-import com.example.course.user.domain.UserType;
 import com.example.course.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -32,8 +32,8 @@ public class CourseService {
     User instructor =
         userRepository
             .findById(userId)
-            .orElseThrow(() -> new ForbiddenException("회원 정보를 확인할 수 없습니다."));
-    if (instructor.getUserType() != UserType.INSTRUCTOR) {
+            .orElseThrow(() -> new UnauthorizedException("회원 정보를 확인할 수 없습니다."));
+    if (!instructor.getUserType().canCreateCourse()) {
       throw new ForbiddenException("강사만 강의를 등록할 수 있습니다.");
     }
     Course course =

@@ -2,5 +2,9 @@ package com.example.course.user.domain;
 
 public enum UserType {
   STUDENT,
-  INSTRUCTOR
+  INSTRUCTOR;
+
+  public boolean canCreateCourse() {
+    return this == INSTRUCTOR;
+  }
 }
