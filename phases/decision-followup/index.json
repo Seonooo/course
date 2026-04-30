@@ -4,7 +4,7 @@
   "branch": "feat/decision-followup",
   "created_at": "2026-05-01T00:00:00+00:00",
   "started_at": "2026-05-01T01:05:00+00:00",
-  "completed_at": null,
+  "completed_at": "2026-05-01T01:28:30+00:00",
   "steps": [
     {
       "id": "step0",
@@ -86,12 +86,12 @@
       "id": "step5",
       "title": "Common HTTP 핸들러 — Content-Type 415·Malformed JSON 400 (결정 ⑨)",
       "file": "step5.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-05-01T01:26:00+00:00",
+      "completed_at": "2026-05-01T01:28:30+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "GlobalExceptionHandler에 HttpMediaTypeNotSupportedException 핸들러(415 + UNSUPPORTED_MEDIA_TYPE) + handleNotReadable에 isEmptyBody 분기(EMPTY_BODY/MALFORMED_BODY). HttpRequestValidationTest 신설(unsupportedContentTypes 2 + 헤더 누락 + malformedBodies 3 + 빈 본문). SC-COMMON-CONTENT-TYPE-01, SC-COMMON-MALFORMED-01 통과. 회귀 통과."
       "ac_commands": [
         "./gradlew build",
         "./gradlew test --tests \"*HttpRequestValidation*\"",
