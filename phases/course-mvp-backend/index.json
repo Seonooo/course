@@ -115,12 +115,12 @@
       "id": "step7",
       "title": "동시성 테스트 + 정합성 검증",
       "file": "step7.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-04-30T16:50:00+00:00",
+      "completed_at": "2026-04-30T14:39:12+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "동시성 테스트: ConcurrencyTestSupport(CyclicBarrier + 예외 노출 + 60초 timeout, pool=threadCount). EnrollmentConcurrencyTest(3) + EnrollmentIntegrityTest(1). SC-ENROLL-CONCURRENCY-01(정원 10/동시 100), -02(동일 회원), -03(데드락 미발생), INTEGRITY-01(카운터-레코드 일치). 핵심 발견: pool size=threadCount 필수(cap 시 BrokenBarrierException). 회귀 포함 전체 통과.",
       "ac_commands": [
         "./gradlew test --tests \"*Concurrency*\" --tests \"*Integrity*\""
       ]
