@@ -120,29 +120,66 @@ flowchart TB
 | 동일 회원 동시 2건 | 1건만 SUCCESS, 1건 `DUPLICATE_ENROLLMENT` |
 | 동일 멱등키 동시 2건 | 1건 처리 + 1건 `IDEMPOTENT_REQUEST_PROCESSING` 또는 둘 다 동일 응답 |
 
-#### 구현 패턴
+#### 권장 헬퍼 — `ConcurrencyTestSupport`
+
+`src/test/java/com/example/course/support/ConcurrencyTestSupport.java`에 정의된 헬퍼를 사용한다.
+헬퍼는 다음 룰을 따라 작성되었으며, 새 동시성 테스트도 동일 룰을 준수해야 한다.
 
 ```java
-int threadCount = 100;
-ExecutorService executor = Executors.newFixedThreadPool(32);
-CountDownLatch ready = new CountDownLatch(threadCount);
-CountDownLatch start = new CountDownLatch(1);
-CountDownLatch done = new CountDownLatch(threadCount);
-
-for (int i = 0; i < threadCount; i++) {
-    executor.submit(() -> {
-        ready.countDown();
-        start.await();              // 모든 스레드를 동시 출발선에 정렬
-        // 신청 API 호출
-        done.countDown();
-    });
-}
-ready.await();
-start.countDown();                  // 일제히 출발
-done.await();
-
-// 검증: enrollment_count == 정원, 성공 응답 수 == 정원
+ConcurrencyTestSupport.runConcurrently(100, idx -> {
+    // idx번째 스레드의 작업 — 예: enroll API 호출
+});
+// 헬퍼 반환 후 검증: enrollment_count == 정원, 성공 응답 수 == 정원
 ```
+
+#### 동시성 테스트 작성 룰 (필수)
+
+**1. Pool size = threadCount (cap 금지)**
+
+```java
+// ❌ 잘못: 32로 cap → CyclicBarrier가 100개 도달 못 기다리고 BrokenBarrierException
+ExecutorService executor = Executors.newFixedThreadPool(Math.min(threadCount, 32));
+
+// ✅ 올바름: 모든 스레드가 실제로 동시 진행되어야 race 재현
+ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+```
+
+→ 동시성 테스트는 운영 부하가 아니라 **race window 재현**이 목적. cap하면 큐잉되어 race가 사라진다.
+
+**2. 출발 동기화는 CyclicBarrier 1개 권장**
+
+CountDownLatch 3개(ready / start / done)보다 의도가 명확하고 코드가 짧다.
+
+```java
+CyclicBarrier startBarrier = new CyclicBarrier(threadCount);
+// 각 스레드: startBarrier.await(timeout, unit) → 모두 도달 시 일제히 출발
+```
+
+**3. 첫 스레드 예외 명시 노출 (silent fail 방지)**
+
+스레드 내 `Throwable`을 `AtomicReference`에 캡처해 호출자에 `AssertionError`로 던진다.
+캡처 안 하면 thread 내 NPE·HTTP 통신 오류·DB 예외가 모두 사라져 fail 원인이 깜깜하다.
+
+```java
+AtomicReference<Throwable> firstError = new AtomicReference<>();
+// catch (Throwable t) { firstError.compareAndSet(null, t); }
+// 종료 후: if (firstError.get() != null) throw new AssertionError(...);
+```
+
+**4. 타임아웃 — `awaitTermination(60s)` + `shutdownNow()`**
+
+`done.await(30s)`는 IDE/CI 환경에서 빠듯할 수 있다. 60초 권장.
+완료 후 반드시 `shutdownNow()`로 잔여 thread 정리.
+
+**5. Thread 수 가이드라인**
+
+| 정원 N에 대한 동시 thread | 권장 여부 | 비고 |
+|--------------------------|----------|------|
+| `N × 5~10` (권장) | ✅ | race 정확 재현 + 자원 안전. 정원 10 → 50~100 |
+| `N × 10~30` | △ | 자원 부담 시작. CI worker에서 가능 |
+| `N × 30+` | ❌ | CI timeout / 메모리 위험. 운영 부하 모사는 별도 도구로 |
+
+**절대 상한**: 200~300 (Java thread stack 1MB × N + Spring 컨텍스트). 그 이상은 자원 부담.
 
 **검증 후 정합성 확인** (PRD §6.2):
 ```sql
