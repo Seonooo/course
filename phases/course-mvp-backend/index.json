@@ -55,12 +55,12 @@
       "id": "step3",
       "title": "인증 인터셉터 + 글로벌 예외 핸들러 + 에러 코드 매핑",
       "file": "step3.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-04-30T15:50:00+00:00",
+      "completed_at": "2026-04-30T06:59:09+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "인증 ArgumentResolver(@LoginUser) + UnauthorizedException + GlobalExceptionHandler 확장(typed mismatch + fallback). UserType.canCreateCourse() 도메인 캡슐화. CourseController @RequestHeader → @LoginUser. SC-COURSE-03/LIST-03 추가 통과. 회귀 포함 76 tests pass.",
       "ac_commands": [
         "./gradlew build",
         "./gradlew test --tests \"*Auth*\" --tests \"*Exception*\""
