@@ -3,3 +3,6 @@ spring:
     properties:
       hibernate:
         generate_statistics: true
+  sql:
+    init:
+      mode: never  # 테스트는 data.sql 자동 로드 비활성 (격리 보장)

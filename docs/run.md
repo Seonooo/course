@@ -322,6 +322,20 @@ sdk use java 21.0.x-tem
 ./gradlew build           # 재빌드
 ```
 
+### Windows에서 cURL 한글 본문 — 인코딩 깨짐
+
+Windows + Git Bash + cURL 조합에서 한글 본문 시 OS 코드페이지(cp949)와 UTF-8 사이 변환이 깨져 `400 INVALID_REQUEST` 응답이 발생할 수 있다.
+
+**해결**:
+
+1. 본문을 파일로 분리 후 `--data-binary @file.json`:
+   ```bash
+   echo '{"name":"홍길동","email":"hong@example.com","phone":"010-1234-5678","password":"Pass12","userType":"STUDENT"}' > body.json
+   curl -X POST http://localhost:8080/api/users -H "Content-Type: application/json" --data-binary @body.json
+   ```
+2. PowerShell 또는 IDE의 HTTP 클라이언트(IntelliJ HTTP Client, Bruno, Postman) 사용
+3. WSL 또는 Linux/macOS 터미널 사용 (UTF-8 기본)
+
 ---
 
 ## 9. 평가용 5분 시연 시퀀스

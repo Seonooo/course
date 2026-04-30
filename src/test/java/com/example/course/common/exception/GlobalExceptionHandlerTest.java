@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 
 class GlobalExceptionHandlerTest {
 
@@ -63,5 +64,16 @@ class GlobalExceptionHandlerTest {
     assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
     assertThat(resp.getBody()).isNotNull();
     assertThat(resp.getBody().code()).isEqualTo("INTERNAL_ERROR");
+  }
+
+  @Test
+  @DisplayName("HttpMessageNotReadableException(JSON 파싱 실패) → 400 INVALID_REQUEST")
+  void notReadable_400() {
+    ResponseEntity<ErrorResponse> resp =
+        handler.handleNotReadable(new HttpMessageNotReadableException("invalid"));
+
+    assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(resp.getBody()).isNotNull();
+    assertThat(resp.getBody().code()).isEqualTo("INVALID_REQUEST");
   }
 }
