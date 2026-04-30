@@ -137,14 +137,27 @@ class IdempotencyServiceTest {
   }
 
   @Test
-  @DisplayName("complete — 8KB 초과 응답 → 미캐시 (레코드 삭제)")
-  void complete_8KB_초과_미캐시() {
+  @DisplayName("complete — 16KB 초과 응답 → 미캐시 (레코드 삭제)")
+  void complete_16KB_초과_미캐시() {
     service.precheck(USER_ID, KEY, URL, METHOD, HASH);
     String bigBody = "x".repeat(IdempotencyPolicy.RESPONSE_BODY_MAX_BYTES + 1);
 
     service.complete(USER_ID, KEY, URL, METHOD, 200, bigBody);
 
     assertThat(repository.count()).isZero();
+  }
+
+  @Test
+  @DisplayName("complete — 16KB 정확히는 캐시 적용")
+  void complete_16KB_경계_캐시_적용() {
+    service.precheck(USER_ID, KEY, URL, METHOD, HASH);
+    String bodyAtLimit = "x".repeat(IdempotencyPolicy.RESPONSE_BODY_MAX_BYTES);
+
+    service.complete(USER_ID, KEY, URL, METHOD, 200, bodyAtLimit);
+
+    IdempotencyKeyEntity stored = repository.findAll().get(0);
+    assertThat(stored.getStatus()).isEqualTo(IdempotencyStatus.COMPLETED);
+    assertThat(stored.getResponseBody()).hasSize(IdempotencyPolicy.RESPONSE_BODY_MAX_BYTES);
   }
 
   @Test

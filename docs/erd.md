@@ -50,7 +50,7 @@ erDiagram
         VARCHAR(64) request_hash "SHA-256"
         VARCHAR(20) status "IN_PROGRESS|COMPLETED"
         INT response_status
-        VARCHAR(16000) response_body
+        VARCHAR(16384) response_body
         TIMESTAMP created_at
         TIMESTAMP completed_at
     }
@@ -138,7 +138,7 @@ erDiagram
 | `request_hash` | VARCHAR(64) | NOT NULL | 요청 본문 SHA-256 |
 | `status` | VARCHAR(20) | NOT NULL | `IN_PROGRESS` 또는 `COMPLETED` |
 | `response_status` | INT | NULL | HTTP 상태 코드 (COMPLETED 시 채움) |
-| `response_body` | VARCHAR(16000) | NULL | **16KB 상한.** 정상 50개 응답 약 2배 여유. 초과 응답은 캐시 미적용. [concurrency.md §3.5](./concurrency.md) 참조 |
+| `response_body` | VARCHAR(16384) | NULL | **16KB 상한.** 정상 50개 응답 약 2배 여유. 초과 응답은 캐시 미적용. [concurrency.md §3.5](./concurrency.md) 참조 |
 | `created_at` | TIMESTAMP | NOT NULL, DEFAULT NOW() | 키 최초 등록 시각 |
 | `completed_at` | TIMESTAMP | NULL | 완료 시각 |
 
@@ -148,7 +148,7 @@ erDiagram
 
 **컬럼 결정 사유 요약**:
 - `request_hash` (해시만 저장): 본문 통째 저장은 저장 공간 폭증. 비교는 해시로 충분.
-- `response_body VARCHAR(16000)`: TEXT 무제한은 행 크기 폭증 위험. 정상 50개 응답이 약 6~8KB이므로 약 2배 여유로 16KB 채택. 초과는 캐시 미적용 정책으로 처리.
+- `response_body VARCHAR(16384)`: TEXT 무제한은 행 크기 폭증 위험. 정상 50개 응답이 약 6~8KB이므로 약 2배 여유로 16KB 채택. 초과는 캐시 미적용 정책으로 처리.
 - `status` ENUM 대신 VARCHAR: H2/RDB 호환성 + 향후 상태 추가 시 마이그레이션 부담 최소화.
 
 ---
@@ -200,7 +200,7 @@ PRD §5.3.1의 3가지 정렬 옵션과 인덱스 매핑.
 | 항목 | MVP 현재 | 운영 확장 시 |
 |------|---------|--------------|
 | 멱등키 저장소 | RDB (`idempotency_keys` 테이블) | Redis 또는 전용 KV 저장소 (TTL 자동 만료) |
-| `response_body` 저장 | VARCHAR(16000) | 압축 저장 (gzip) 또는 별도 객체 저장소 |
+| `response_body` 저장 | VARCHAR(16384) | 압축 저장 (gzip) 또는 별도 객체 저장소 |
 | `enrollment_count` | 단일 행 비정규화 | 분산 환경 시 이벤트 기반 카운터 또는 Redis 캐시 |
 | 신청률 정렬 | 풀 스캔 | generated column + 인덱스 |
 | 만료 레코드 정리 | `@Scheduled` 배치 | 파티셔닝 + 일별 DROP |

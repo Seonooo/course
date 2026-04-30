@@ -57,7 +57,7 @@ public class IdempotencyKeyEntity {
   @Column(name = "response_status")
   private Integer responseStatus;
 
-  @Column(name = "response_body", length = 8000)
+  @Column(name = "response_body", length = 16384)
   private String responseBody;
 
   @Column(name = "created_at", nullable = false)

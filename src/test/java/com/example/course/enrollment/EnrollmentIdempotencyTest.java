@@ -24,6 +24,8 @@ import org.springframework.http.ResponseEntity;
 
 import com.example.course.common.idempotency.IdempotencyKeyEntity;
 import com.example.course.common.idempotency.IdempotencyKeyRepository;
+import com.example.course.common.idempotency.IdempotencyPolicy;
+import com.example.course.common.idempotency.IdempotencyService;
 import com.example.course.common.idempotency.IdempotencyStatus;
 import com.example.course.course.dto.CourseResponse;
 import com.example.course.course.dto.CreateCourseRequest;
@@ -48,6 +50,7 @@ class EnrollmentIdempotencyTest {
   @Autowired private CourseRepository courseRepository;
   @Autowired private EnrollmentRepository enrollmentRepository;
   @Autowired private IdempotencyKeyRepository idempotencyKeyRepository;
+  @Autowired private IdempotencyService idempotencyService;
 
   private Long instructorId;
   private Long studentId;
@@ -243,6 +246,37 @@ class EnrollmentIdempotencyTest {
 
     assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(resp.getBody()).contains("SUCCESS");
+    assertThat(enrollmentRepository.count()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName(
+      "[SC-ENROLL-IDEMPOTENT-LARGE-01] 응답 16KB 초과 → 캐시 미적용. 동일 키 재요청 시 R3(DB 유니크)로 DUPLICATE 방어")
+  void enroll_응답_16KB_초과_캐시_미적용_R3_방어() {
+    // 1차: 정상 enroll (멱등키 없이) → enrollment_count = 1
+    HttpHeaders h = new HttpHeaders();
+    h.set("X-User-Id", studentId.toString());
+    h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+    restTemplate.postForEntity(
+        API_URL, new HttpEntity<>(new EnrollmentRequest(List.of(courseId)), h), String.class);
+    assertThat(courseRepository.findById(courseId).orElseThrow().getEnrollmentCount()).isEqualTo(1);
+    assertThat(enrollmentRepository.count()).isEqualTo(1);
+
+    // 16KB+ 응답이 발생하는 상황 시뮬레이션 — IdempotencyService.complete 직접 호출.
+    // 정책상 미캐시 → 레코드 삭제됨.
+    idempotencyService.precheck(studentId, IDEM_KEY, API_URL, API_METHOD, "any-hash");
+    String bigBody = "x".repeat(IdempotencyPolicy.RESPONSE_BODY_MAX_BYTES + 1);
+    idempotencyService.complete(studentId, IDEM_KEY, API_URL, API_METHOD, 200, bigBody);
+    assertThat(idempotencyKeyRepository.count()).isZero();
+
+    // 2차: 같은 키로 동일 본문 재요청 → 캐시 없으므로 신규 처리.
+    // 그러나 R3(DB 유니크 (user_id, course_id))가 이미 1차 신청을 막아 DUPLICATE_ENROLLMENT.
+    ResponseEntity<String> resp = enroll(IDEM_KEY, List.of(courseId));
+
+    assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(resp.getBody()).contains("DUPLICATE_ENROLLMENT");
+    // enrollment_count·레코드 변동 없음 — 정합성 유지
+    assertThat(courseRepository.findById(courseId).orElseThrow().getEnrollmentCount()).isEqualTo(1);
     assertThat(enrollmentRepository.count()).isEqualTo(1);
   }
 }
