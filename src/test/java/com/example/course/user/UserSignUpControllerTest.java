@@ -66,11 +66,26 @@ class UserSignUpControllerTest {
   }
 
   static Stream<Arguments> invalidInputs() {
+    String name51 = "a".repeat(51);
+    String email255LocalPart = "a".repeat(250);
     return Stream.of(
         Arguments.of(
             "name 누락",
             """
             {"email":"hong@example.com","phone":"010-1234-5678","password":"Pass12","userType":"STUDENT"}
+            """,
+            "name"),
+        Arguments.of(
+            "name 51자 초과",
+            """
+            {"name":"%s","email":"hong@example.com","phone":"010-1234-5678","password":"Pass12","userType":"STUDENT"}
+            """
+                .formatted(name51),
+            "name"),
+        Arguments.of(
+            "name trim 후 빈 문자열",
+            """
+            {"name":"   ","email":"hong@example.com","phone":"010-1234-5678","password":"Pass12","userType":"STUDENT"}
             """,
             "name"),
         Arguments.of(
@@ -84,6 +99,13 @@ class UserSignUpControllerTest {
             """
             {"name":"홍길동","phone":"010-1234-5678","password":"Pass12","userType":"STUDENT"}
             """,
+            "email"),
+        Arguments.of(
+            "email 255자 초과",
+            """
+            {"name":"홍길동","email":"%s@example.com","phone":"010-1234-5678","password":"Pass12","userType":"STUDENT"}
+            """
+                .formatted(email255LocalPart),
             "email"),
         Arguments.of(
             "phone 형식 오류",

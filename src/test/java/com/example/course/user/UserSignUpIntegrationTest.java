@@ -79,20 +79,20 @@ class UserSignUpIntegrationTest {
   }
 
   @Test
-  @DisplayName("[SC-USER-04-CASE] 이메일 대소문자가 다르면 둘 다 가입 가능 (MVP: VARCHAR 비교)")
-  void signUp_이메일_대소문자_정책() {
+  @DisplayName("[SC-USER-04-CASE] 이메일 정규화 후 동일 이메일 인식 (trim + lowercase) → 409")
+  void signUp_이메일_정규화_후_중복_409() {
     SignUpRequest a =
         new SignUpRequest("A", "user@example.com", "010-1111-1111", "Pass12", UserType.STUDENT);
     SignUpRequest b =
-        new SignUpRequest("B", "User@Example.com", "010-2222-2222", "Pass12", UserType.STUDENT);
+        new SignUpRequest("B", "  User@Example.com  ", "010-2222-2222", "Pass12", UserType.STUDENT);
 
     ResponseEntity<UserResponse> r1 =
         restTemplate.postForEntity("/api/users", a, UserResponse.class);
-    ResponseEntity<UserResponse> r2 =
-        restTemplate.postForEntity("/api/users", b, UserResponse.class);
+    ResponseEntity<String> r2 = restTemplate.postForEntity("/api/users", b, String.class);
 
     assertThat(r1.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(r2.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(userRepository.count()).isEqualTo(2);
+    assertThat(r2.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(r2.getBody()).contains("DUPLICATE_EMAIL");
+    assertThat(userRepository.count()).isEqualTo(1);
   }
 }

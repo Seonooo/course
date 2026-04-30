@@ -9,4 +9,9 @@ import jakarta.validation.constraints.Size;
 public record CreateCourseRequest(
     @NotBlank @Size(max = 100) String title,
     @NotNull @Positive Integer maxCapacity,
-    @NotNull @PositiveOrZero Integer price) {}
+    @NotNull @PositiveOrZero Integer price) {
+
+  public CreateCourseRequest {
+    title = title == null ? null : title.trim();
+  }
+}

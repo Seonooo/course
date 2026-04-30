@@ -77,8 +77,17 @@ class CourseRegisterControllerTest {
   }
 
   static Stream<Arguments> invalidInputs() {
+    String title101 = "a".repeat(101);
     return Stream.of(
         Arguments.of("title 누락", "{\"maxCapacity\":10,\"price\":50000}", "title"),
+        Arguments.of(
+            "title 101자 초과",
+            "{\"title\":\"" + title101 + "\",\"maxCapacity\":10,\"price\":50000}",
+            "title"),
+        Arguments.of(
+            "title trim 후 빈 문자열",
+            "{\"title\":\"   \",\"maxCapacity\":10,\"price\":50000}",
+            "title"),
         Arguments.of("maxCapacity 누락", "{\"title\":\"스프링\",\"price\":50000}", "maxCapacity"),
         Arguments.of("price 누락", "{\"title\":\"스프링\",\"maxCapacity\":10}", "price"),
         Arguments.of(
