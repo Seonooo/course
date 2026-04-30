@@ -56,12 +56,12 @@
       "id": "step3",
       "title": "Enrollment 요청 검증 — courseIds 중복 허용·@Positive·byte-equal 시나리오 (결정 ④⑤⑦)",
       "file": "step3.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-05-01T01:18:00+00:00",
+      "completed_at": "2026-05-01T01:20:00+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "EnrollmentRequest LinkedHashSet dedup 제거 + @Positive @NotNull 추가. EnrollmentControllerTest invalidInputs Examples 확장(0/음수/null). EnrollmentPartialIntegrationTest 기존 dedup 테스트 → SC-ENROLL-DEDUP-01로 정정(입력↔응답 1:1 매핑 검증). EnrollmentIdempotencyTest SC-ENROLL-IDEMPOTENT-02 Outline 변환(3 케이스: ID 다름/순서 다름/길이 다름). 회귀 통과.",
       "ac_commands": [
         "./gradlew build",
         "./gradlew test --tests \"*Enrollment*\" --tests \"!*Concurrency*\""
