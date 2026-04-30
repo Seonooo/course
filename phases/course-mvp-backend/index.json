@@ -25,12 +25,12 @@
       "id": "step1",
       "title": "User 도메인 — 회원 가입 API",
       "file": "step1.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-04-30T15:00:00+00:00",
+      "completed_at": "2026-04-30T06:11:11+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "User 도메인: POST /api/users + BCrypt 해시 + 비밀번호 정책(6~10자, 2종 이상) + 이메일 UNIQUE race condition 방어 + GlobalExceptionHandler minimal 도입. 25 tests pass (PasswordPolicy/Controller/Integration/Hashing/Concurrency).",
       "ac_commands": [
         "./gradlew build",
         "./gradlew test --tests \"*User*\""
