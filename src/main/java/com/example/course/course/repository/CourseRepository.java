@@ -29,7 +29,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
         new com.example.course.course.dto.InstructorSummary(u.id, u.name),
         c.createdAt)
       FROM Course c JOIN c.instructor u
-      ORDER BY (c.enrollmentCount * 1.0 / c.maxCapacity) DESC
+      ORDER BY (c.enrollmentCount * 1.0 / c.maxCapacity) DESC, c.createdAt DESC, c.id DESC
       """)
   Page<CourseListItem> findCourseListItemsByRate(Pageable pageable);
 

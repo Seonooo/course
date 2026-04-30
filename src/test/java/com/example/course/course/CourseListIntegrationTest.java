@@ -158,6 +158,26 @@ class CourseListIntegrationTest {
   }
 
   @Test
+  @DisplayName("[SC-COURSE-LIST-TIEBREAKER-02] 동률 강의 25개 페이지네이션 시 중복·누락 없음")
+  void list_페이지네이션_동률_중복_누락_없음() {
+    IntStream.range(0, 25).forEach(i -> registerCourse("C" + i, 10, 1000));
+
+    ResponseEntity<PageResponse<CourseListItem>> p0 = getList("?sort=popular&page=0&size=10");
+    ResponseEntity<PageResponse<CourseListItem>> p1 = getList("?sort=popular&page=1&size=10");
+    ResponseEntity<PageResponse<CourseListItem>> p2 = getList("?sort=popular&page=2&size=10");
+
+    java.util.Set<Long> ids = new java.util.HashSet<>();
+    p0.getBody().content().forEach(it -> ids.add(it.id()));
+    p1.getBody().content().forEach(it -> ids.add(it.id()));
+    p2.getBody().content().forEach(it -> ids.add(it.id()));
+
+    assertThat(ids).hasSize(25);
+    assertThat(p0.getBody().content()).hasSize(10);
+    assertThat(p1.getBody().content()).hasSize(10);
+    assertThat(p2.getBody().content()).hasSize(5);
+  }
+
+  @Test
   @DisplayName("[SC-COURSE-LIST-COMBO-01] 정렬과 페이지네이션 결합")
   void list_정렬과_페이지네이션_결합() {
     User instructor = userRepository.findById(instructorId).orElseThrow();

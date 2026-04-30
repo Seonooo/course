@@ -101,4 +101,33 @@ class CourseListRepositoryTest {
         .extracting(CourseListItem::title)
         .containsExactly("B", "A", "C");
   }
+
+  @Test
+  @DisplayName(
+      "[SC-COURSE-LIST-TIEBREAKER-01] popular 1차 동률 시 created_at DESC → id DESC 다단 tiebreaker")
+  void list_정렬_동률_시_다단_tiebreaker() {
+    User u = createInstructor("tb@x.com");
+    Instant t1 = Instant.parse("2026-04-01T10:00:00Z");
+    Instant t2 = Instant.parse("2026-04-15T10:00:00Z");
+    Instant t3 = Instant.parse("2026-04-30T10:00:00Z");
+    Course a = persistCourse(u, "A", 10, 0, t1);
+    Course b = persistCourse(u, "B", 10, 0, t2);
+    Course c = persistCourse(u, "C", 10, 0, t2); // B와 동일 시각
+    Course d = persistCourse(u, "D", 10, 0, t3);
+
+    Page<CourseListItem> result =
+        courseRepository.findCourseListItems(
+            PageRequest.of(
+                0,
+                20,
+                Sort.by(Sort.Direction.DESC, "enrollmentCount")
+                    .and(Sort.by(Sort.Direction.DESC, "createdAt"))
+                    .and(Sort.by(Sort.Direction.DESC, "id"))));
+
+    assertThat(result.getContent())
+        .extracting(CourseListItem::id)
+        // 1차 동률 → 2차 createdAt DESC → [D, (C/B), A]
+        // B/C는 createdAt 동률 → 3차 id DESC → C(102), B(101)
+        .containsExactly(d.getId(), c.getId(), b.getId(), a.getId());
+  }
 }
