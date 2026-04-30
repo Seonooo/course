@@ -115,11 +115,17 @@ class EnrollmentIdempotencyTest {
     assertThat(enrollmentRepository.count()).isEqualTo(1);
   }
 
-  @Test
-  @DisplayName("[SC-ENROLL-IDEMPOTENT-02] 동일 키 + 다른 본문 → 422 IDEMPOTENT_REQUEST_MISMATCH")
-  void enroll_동일_키_다른_본문_422() {
-    enroll(IDEM_KEY, List.of(courseId));
+  static Stream<Arguments> mismatchCases() {
+    return Stream.of(
+        Arguments.of("강의 ID 다름", "FIRST_ONLY", "OTHER_ONLY"),
+        Arguments.of("순서만 다름 (byte-equal 비교)", "BOTH_ORDER1", "BOTH_ORDER2"),
+        Arguments.of("길이 다름", "FIRST_ONLY", "FIRST_PLUS_OTHER"));
+  }
 
+  @DisplayName("[SC-ENROLL-IDEMPOTENT-02] 동일 키 + 다른 본문 → 422 (byte-equal 비교)")
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("mismatchCases")
+  void enroll_동일_키_다른_본문_422(String desc, String firstSpec, String secondSpec) {
     HttpHeaders h = new HttpHeaders();
     h.set("X-User-Id", instructorId.toString());
     Long otherCourse =
@@ -131,10 +137,23 @@ class EnrollmentIdempotencyTest {
             .getBody()
             .id();
 
-    ResponseEntity<String> resp = enroll(IDEM_KEY, List.of(otherCourse));
+    enroll(IDEM_KEY, idsFor(firstSpec, courseId, otherCourse));
+
+    ResponseEntity<String> resp = enroll(IDEM_KEY, idsFor(secondSpec, courseId, otherCourse));
 
     assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
     assertThat(resp.getBody()).contains("IDEMPOTENT_REQUEST_MISMATCH");
+  }
+
+  private static List<Long> idsFor(String spec, Long first, Long other) {
+    return switch (spec) {
+      case "FIRST_ONLY" -> List.of(first);
+      case "OTHER_ONLY" -> List.of(other);
+      case "BOTH_ORDER1" -> List.of(first, other);
+      case "BOTH_ORDER2" -> List.of(other, first);
+      case "FIRST_PLUS_OTHER" -> List.of(first, other);
+      default -> throw new IllegalArgumentException(spec);
+    };
   }
 
   @Test

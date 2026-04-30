@@ -141,15 +141,36 @@ class EnrollmentPartialIntegrationTest {
   }
 
   @Test
-  @DisplayName("중복 ID 입력 정책 — [a, a]는 사전 dedup으로 응답 길이 1")
-  void enroll_중복_ID_입력_dedup() {
+  @DisplayName("[SC-ENROLL-DEDUP-01] 단일 요청 내 중복 courseId — 첫 건 SUCCESS, 나머지 DUPLICATE_ENROLLMENT")
+  void enroll_단일_요청_내_중복_courseId() {
     Long a = registerCourse(10);
+    Long b = registerCourse(10);
 
-    ResponseEntity<MultiEnrollmentResponse> resp = enroll(List.of(a, a));
+    ResponseEntity<MultiEnrollmentResponse> resp = enroll(List.of(a, a, b));
 
     MultiEnrollmentResponse body = resp.getBody();
-    assertThat(body.results()).hasSize(1);
+    // 입력↔응답 1:1 매핑 보존 (dedup 안 함)
+    assertThat(body.results()).hasSize(3);
+
+    assertThat(body.results().get(0).courseId()).isEqualTo(a);
     assertThat(body.results().get(0).status()).isEqualTo("SUCCESS");
-    assertThat(body.summary().total()).isEqualTo(1);
+
+    assertThat(body.results().get(1).courseId()).isEqualTo(a);
+    assertThat(body.results().get(1).status()).isEqualTo("FAILED");
+    assertThat(body.results().get(1).errorCode()).isEqualTo("DUPLICATE_ENROLLMENT");
+
+    assertThat(body.results().get(2).courseId()).isEqualTo(b);
+    assertThat(body.results().get(2).status()).isEqualTo("SUCCESS");
+
+    // summary
+    assertThat(body.summary().total()).isEqualTo(3);
+    assertThat(body.summary().succeeded()).isEqualTo(2);
+    assertThat(body.summary().failed()).isEqualTo(1);
+
+    // 카운터: a는 1만 증가 (중복은 차단됨), b는 1
+    assertThat(courseRepository.findById(a).orElseThrow().getEnrollmentCount()).isEqualTo(1);
+    assertThat(courseRepository.findById(b).orElseThrow().getEnrollmentCount()).isEqualTo(1);
+    // 실제 enrollments 레코드 수도 2 (a 1개 + b 1개)
+    assertThat(enrollmentRepository.count()).isEqualTo(2);
   }
 }

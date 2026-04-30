@@ -52,7 +52,11 @@ class EnrollmentControllerTest {
 
   static Stream<Arguments> invalidInputs() {
     return Stream.of(
-        Arguments.of("courseIds 누락", "{}"), Arguments.of("courseIds 빈 배열", "{\"courseIds\":[]}"));
+        Arguments.of("courseIds 누락", "{}"),
+        Arguments.of("courseIds 빈 배열", "{\"courseIds\":[]}"),
+        Arguments.of("0 포함", "{\"courseIds\":[100, 0]}"),
+        Arguments.of("음수 포함", "{\"courseIds\":[100, -1]}"),
+        Arguments.of("null 포함", "{\"courseIds\":[100, null]}"));
   }
 
   @DisplayName("[SC-ENROLL-03] 입력 검증 실패 → 400 INVALID_REQUEST")
