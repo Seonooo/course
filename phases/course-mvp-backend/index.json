@@ -85,12 +85,12 @@
       "id": "step5",
       "title": "Enrollment 다중 신청 — 부분 성공/실패 응답",
       "file": "step5.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-04-30T16:20:00+00:00",
+      "completed_at": "2026-04-30T07:24:34+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "Enrollment 다중 신청 정밀화: EnrollmentRequest 사전 dedup + JsonInclude(NON_NULL). EnrollmentMultiIntegrationTest(3) + EnrollmentPartialIntegrationTest(2) 신규. 순서 보장 + 트랜잭션 격리 + summary 정확성 검증. SC-ENROLL-01/02/05/PARTIAL-01 통과.",
       "ac_commands": [
         "./gradlew build",
         "./gradlew test --tests \"*EnrollmentPartial*\" --tests \"*EnrollmentIntegration*\""
