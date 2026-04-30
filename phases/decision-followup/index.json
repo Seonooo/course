@@ -26,12 +26,12 @@
       "id": "step1",
       "title": "Auth 인증 응답 — X-User-Id details.reason 힌트 (결정 ②)",
       "file": "step1.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-05-01T01:11:00+00:00",
+      "completed_at": "2026-05-01T01:14:30+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "UnauthorizedException Reason enum(MISSING/INVALID_FORMAT/USER_NOT_FOUND) + getDetails(). DomainException 베이스에 getDetails() nullable. ErrorResponse.from(e)가 details 자동 포함. LoginUserArgumentResolver 분기 강화(헤더 누락/빈 문자열/정수 아님/음수0/미존재 분리). LoginUserArgumentResolverTest reason 기반 갱신 + 음수 케이스 추가. EnrollmentControllerTest SC-ENROLL-04 Outline(6 케이스). 회귀 통과.",
       "ac_commands": [
         "./gradlew build",
         "./gradlew test --tests \"*Auth*\" --tests \"*Exception*\""
