@@ -41,12 +41,12 @@
       "id": "step2",
       "title": "Course Listing 정렬 다단 tiebreaker (결정 ③)",
       "file": "step2.md",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
+      "status": "completed",
+      "started_at": "2026-05-01T01:15:00+00:00",
+      "completed_at": "2026-05-01T01:17:00+00:00",
       "failed_at": null,
       "retry_count": 0,
-      "summary": null,
+      "summary": "CourseSort.sortObject() RECENT/POPULAR 다단 정렬 추가(createdAt DESC, id DESC). CourseRepository.findCourseListItemsByRate ORDER BY 다단. CourseListRepositoryTest SC-COURSE-LIST-TIEBREAKER-01 신설(B/C 동시각 → id DESC로 C가 먼저). CourseListIntegrationTest SC-COURSE-LIST-TIEBREAKER-02 신설(25개 동률 페이지 0/1/2 합집합 25개 unique). 회귀 통과.",
       "ac_commands": [
         "./gradlew build",
         "./gradlew test --tests \"*CourseList*\""
