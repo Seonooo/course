@@ -12,9 +12,12 @@
 | 2 | `./gradlew build` | 빌드 + Spotless + 전체 테스트 통과 |
 | 3 | `./gradlew bootRun` | 8080 포트 기동 (샘플 데이터 자동 로드) |
 | 4 | `http://localhost:8080/h2-console` | H2 콘솔 접속 (`jdbc:h2:mem:coursedb`, sa, no password) |
-| 5 | `./gradlew test` | 단위 + 슬라이스 + 통합 + 동시성 + 멱등성 테스트 전체 |
+| 5 | `http://localhost:8080/swagger-ui.html` | **Swagger UI 라이브 테스트** (4개 API 즉석 호출) |
+| 6 | `./gradlew test` | 단위 + 슬라이스 + 통합 + 동시성 + 멱등성 테스트 전체 |
 
 상세 절차·트러블슈팅·5분 시연 시퀀스 → **[docs/run.md](./docs/run.md)**
+
+> **API 명세의 단일 출처(SoT)는 [docs/api-spec.md](./docs/api-spec.md)** 입니다. Swagger UI는 라이브 테스트 surface로만 제공됩니다 — 시나리오 ID·동시성/멱등성 정책 등 상세는 마크다운 docs를 참조하세요.
 
 ---
 

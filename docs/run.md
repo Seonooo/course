@@ -67,6 +67,21 @@ java -jar build/libs/course-*.jar
 
 ---
 
+## 3.5 Swagger UI 접속
+
+애플리케이션 기동 후 다음 경로에서 라이브 테스트 가능:
+
+| 경로 | 설명 |
+|------|------|
+| `http://localhost:8080/swagger-ui.html` | 브라우저 UI (302 → `/swagger-ui/index.html`) |
+| `http://localhost:8080/v3/api-docs` | OpenAPI 3.1 JSON 스펙 |
+
+Swagger UI에서 4개 API ([User](./api-spec.md#41-post-apiusers--회원-가입) / [Course](./api-spec.md#42-post-apicourses--강의-등록) 2개 / [Enrollment](./api-spec.md#44-post-apienrollments--수강-신청))를 즉석 호출할 수 있다.
+
+> ⚠️ **명세의 단일 출처(SoT)는 [api-spec.md](./api-spec.md)** 이며, Swagger UI는 자동 추출 정보 + 최소 어노테이션(`@Tag`, `@Operation` summary)으로 동작한다. 시나리오 ID·동시성/멱등성 정책·에러 카탈로그·예제 등 상세는 모두 마크다운 docs를 참조한다 — Swagger UI에는 의도적으로 `@ApiResponse` 다중 어노테이션을 두지 않는다 (drift 방지).
+
+---
+
 ## 4. H2 콘솔 접속
 
 | 항목 | 값 |

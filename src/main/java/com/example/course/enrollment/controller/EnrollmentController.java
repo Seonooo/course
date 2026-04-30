@@ -28,8 +28,13 @@ import com.example.course.enrollment.service.EnrollmentService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
+@Tag(
+    name = "Enrollment",
+    description = "다수 강의 선착순 수강 신청. 동시성·멱등성 정책: docs/concurrency.md. 상세 명세: docs/api-spec.md §4.4")
 @RestController
 @RequestMapping("/api/enrollments")
 @RequiredArgsConstructor
@@ -42,6 +47,7 @@ public class EnrollmentController {
   private final IdempotencyService idempotencyService;
   private final ObjectMapper objectMapper;
 
+  @Operation(summary = "수강 신청 (다수 강의)")
   @PostMapping
   public ResponseEntity<?> enroll(
       @LoginUser Long userId,

@@ -20,8 +20,11 @@ import com.example.course.course.dto.CourseResponse;
 import com.example.course.course.dto.CreateCourseRequest;
 import com.example.course.course.service.CourseService;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
+@Tag(name = "Course", description = "강의 등록 및 목록 조회. 상세 명세: docs/api-spec.md §4.2~§4.3")
 @RestController
 @RequestMapping("/api/courses")
 @RequiredArgsConstructor
@@ -31,6 +34,7 @@ public class CourseController {
 
   private final CourseService courseService;
 
+  @Operation(summary = "강의 등록 (강사 전용)")
   @PostMapping
   public ResponseEntity<CourseResponse> createCourse(
       @LoginUser Long userId, @Valid @RequestBody CreateCourseRequest request) {
@@ -38,6 +42,7 @@ public class CourseController {
     return ResponseEntity.status(HttpStatus.CREATED).body(response);
   }
 
+  @Operation(summary = "강의 목록 조회 (페이지네이션·정렬)")
   @GetMapping
   public ResponseEntity<PageResponse<CourseListItem>> listCourses(
       @RequestParam(defaultValue = "0") int page,
