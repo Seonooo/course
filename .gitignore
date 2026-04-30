@@ -1,30 +1,60 @@
-# Claude Code local settings
+HELP.md
+
+### Claude Code ###
 .claude/settings.local.json
 
-# IntelliJ IDEA
-.idea/
-*.iml
-*.iws
-*.ipr
-
-# Build outputs
+### Gradle ###
+.gradle
 build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### Maven (호환 대비) ###
 target/
-out/
-
-# Gradle
-.gradle/
-
-# Maven
 !.mvn/wrapper/maven-wrapper.jar
 
-# OS
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+### OS ###
 .DS_Store
 Thumbs.db
 
-# Logs
+### Logs ###
 *.log
 
-# Python (scripts/execute.py 캐시)
+### Python (scripts/execute.py 캐시) ###
 __pycache__/
 *.pyc
+
+### Harness 임시 파일 ###
+.tmp-starter/
