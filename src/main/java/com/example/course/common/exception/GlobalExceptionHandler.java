@@ -1,5 +1,6 @@
 package com.example.course.common.exception;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +46,20 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
     String name = e.getName();
     if (isPagingParam(name)) {
+      Class<?> requiredType = e.getRequiredType();
+      // enum 파라미터(현재는 sort) → "지원하지 않는 옵션" + allowed 목록 제공으로 클라이언트 디버깅 지원
+      if (requiredType != null && requiredType.isEnum()) {
+        List<String> allowed =
+            Arrays.stream(requiredType.getEnumConstants())
+                .map(c -> ((Enum<?>) c).name().toLowerCase())
+                .toList();
+        return ResponseEntity.badRequest()
+            .body(
+                ErrorResponse.of(
+                    "INVALID_PAGE_PARAMETER",
+                    "지원하지 않는 정렬 옵션입니다.",
+                    Map.of("field", name, "allowed", allowed)));
+      }
       return ResponseEntity.badRequest()
           .body(
               ErrorResponse.of(
