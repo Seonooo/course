@@ -47,19 +47,13 @@ public class CourseController {
   public ResponseEntity<PageResponse<CourseListItem>> listCourses(
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "20") int size,
-      @RequestParam(defaultValue = "recent") String sort) {
+      @RequestParam(defaultValue = "RECENT") CourseSort sort) {
     if (page < 0) {
       throw new InvalidPageParameterException("page는 0 이상이어야 합니다.");
     }
     if (size < 1 || size > MAX_PAGE_SIZE) {
       throw new InvalidPageParameterException("size는 1~" + MAX_PAGE_SIZE + " 사이여야 합니다.");
     }
-    CourseSort sortEnum;
-    try {
-      sortEnum = CourseSort.from(sort);
-    } catch (IllegalArgumentException e) {
-      throw new InvalidPageParameterException("지원하지 않는 정렬 옵션: " + sort);
-    }
-    return ResponseEntity.ok(courseService.getCourses(page, size, sortEnum));
+    return ResponseEntity.ok(courseService.getCourses(page, size, sort));
   }
 }

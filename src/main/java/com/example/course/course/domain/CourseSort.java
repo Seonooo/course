@@ -7,11 +7,6 @@ public enum CourseSort {
   POPULAR,
   RATE;
 
-  public static CourseSort from(String value) {
-    if (value == null || value.isBlank()) return RECENT;
-    return CourseSort.valueOf(value.toUpperCase());
-  }
-
   public Sort sortObject() {
     // 다단 tiebreaker: 1차 키 동률 시 created_at DESC → id DESC로 결정적 순서 보장.
     // 페이지네이션 안정성 + 사용자 직관(같은 신청자 수면 최근 등록순) 부합.
