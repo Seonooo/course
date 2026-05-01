@@ -26,9 +26,29 @@ MVP 간이 인증. 클라이언트는 인증된 사용자 ID를 `X-User-Id` 헤�
 |------|------|------|
 | `X-User-Id` | 양의 정수 | 인증된 회원 ID |
 
-- 헤더 누락 시 → `401 UNAUTHORIZED`
-- 존재하지 않는 회원 ID → `401 UNAUTHORIZED`
-- 권한 부족 (예: 수강생이 강의 등록) → `403 FORBIDDEN`
+#### 인증 실패 케이스
+
+모든 인증 실패는 **`401 UNAUTHORIZED`로 통일**한다. 클라이언트 디버깅을 위해 `details.reason` 힌트를 노출하지만, **클라이언트는 HTTP 코드 + `code`만으로 분기**해야 한다 (`reason`은 카탈로그 외 디버깅 보조).
+
+| 상황 | HTTP | `code` | `details.reason` |
+|------|------|--------|------------------|
+| 헤더 누락 | 401 | `UNAUTHORIZED` | `MISSING` |
+| 형식 오류 (정수 아님 / 음수 / 0 / 빈 문자열) | 401 | `UNAUTHORIZED` | `INVALID_FORMAT` |
+| 존재하지 않는 회원 ID | 401 | `UNAUTHORIZED` | `USER_NOT_FOUND` |
+| 권한 부족 (예: 수강생이 강의 등록) | 403 | `FORBIDDEN` | — |
+
+**사유 — 형식 오류도 401로 통일**: JWT/OAuth 등 운영 인증 표준이 "토큰 형식 오류"와 "토큰 만료"를 동일 401로 응답하는 패턴과 정합. 헤더 검증을 단일 인터셉터에서 일괄 처리하므로 분기 단순.
+
+#### 응답 예시 — 형식 오류
+
+```json
+HTTP/1.1 401 Unauthorized
+{
+  "code": "UNAUTHORIZED",
+  "message": "인증에 실패했습니다.",
+  "details": { "reason": "INVALID_FORMAT" }
+}
+```
 
 > ⚠️ **운영 환경 사용 금지**: 본 방식은 평가/MVP 한정. 운영에서는 JWT 등 인증 토큰으로 대체.
 
@@ -85,7 +105,9 @@ MVP 간이 인증. 클라이언트는 인증된 사용자 ID를 `X-User-Id` 헤�
 | 동일 키 + 동일 본문 + 처리 중 | 409 | `IDEMPOTENT_REQUEST_PROCESSING` |
 | 동일 키 + **다른 본문** | 422 | `IDEMPOTENT_REQUEST_MISMATCH` |
 
-> 응답 본문이 8KB를 초과하면 멱등성 캐시를 적용하지 않고 매번 재처리한다. [concurrency.md §3.5](./concurrency.md) 참조.
+> **본문 비교 방식**: SHA-256 해시 기반 **byte-equal** 비교. `[100, 101]`과 `[101, 100]`처럼 의미는 같지만 바이트 시퀀스가 다른 본문은 **다른 본문**으로 처리되어 422로 응답한다. 멱등 재시도 시 클라이언트는 **정확히 같은 본문**을 보내야 한다. [concurrency.md §3.3](./concurrency.md) 참조.
+
+> 응답 본문이 16KB를 초과하면 멱등성 캐시를 적용하지 않고 매번 재처리한다. R3(DB 유니크 제약)이 정합성을 방어하므로 over-booking 위험은 없다. [concurrency.md §3.5](./concurrency.md) 참조.
 
 ### 2.4 페이지네이션 / 정렬 공통 파라미터
 
@@ -151,7 +173,7 @@ Bean Validation 위반 시:
 
 | `code` | HTTP | 도메인 | 카테고리 | 재시도 | 발생 조건 |
 |--------|------|-------|---------|-------|----------|
-| `INVALID_REQUEST` | 400 | COMMON | VALIDATION | NO | Bean Validation / 형식 오류 |
+| `INVALID_REQUEST` | 400 / 415 | COMMON | VALIDATION | NO | Bean Validation / Malformed JSON / 빈 body / 미지원 Content-Type. `details.reason` 힌트로 구분 (`MALFORMED_BODY` / `EMPTY_BODY` / `UNSUPPORTED_MEDIA_TYPE`). |
 | `INVALID_IDEMPOTENCY_KEY` | 400 | IDEMPOTENCY | VALIDATION | NO | 키 형식/길이 오류 (300자 초과 등) |
 | `INVALID_PAGE_PARAMETER` | 400 | COMMON | VALIDATION | NO | 페이지/사이즈/정렬 파라미터 오류 |
 | `UNAUTHORIZED` | 401 | AUTH | AUTHENTICATION | NO (재인증 필요) | `X-User-Id` 누락 / 존재하지 않는 ID |
@@ -216,11 +238,19 @@ Content-Type: application/json
 
 | 필드 | 타입 | 제약 |
 |------|------|------|
-| `name` | string | 필수, 1~50자 |
-| `email` | string | 필수, 이메일 형식, 시스템 전체 유일 |
-| `phone` | string | 필수, 휴대폰 번호 형식 |
-| `password` | string | 필수, 6~10자, 영소/영대/숫자 중 2종 이상 조합 |
+| `name` | string | 필수, **trim 후** 1~50자 |
+| `email` | string | 필수, 이메일 형식, **254자 이내 (RFC 5321)**, 시스템 전체 유일 |
+| `phone` | string | 필수, 휴대폰 번호 형식 (trim 적용) |
+| `password` | string | 필수, 6~10자, 영소/영대/숫자 중 2종 이상 조합. **trim 미적용** |
 | `userType` | string | 필수, `STUDENT` 또는 `INSTRUCTOR` |
+
+#### 입력 정규화 정책
+
+| 필드 | 정규화 | 비고 |
+|------|--------|------|
+| `name`, `phone` | 양 끝 공백 trim | DTO 진입 시점 적용. 검증·저장 모두 정규화 후 값 사용 |
+| `email` | 양 끝 공백 trim + **소문자 정규화** | `Hong@Example.com `과 `hong@example.com`은 동일 이메일로 인식. PRD §6.2 "이메일 유일성"의 실질 충족 |
+| `password` | **정규화 없음** | OWASP 권고. 양 끝 공백을 사용자가 비밀번호 일부로 사용했을 가능성 보존. 단, 정책상 공백 자체가 valid character 아니므로 자연 거부됨 |
 
 #### 응답 (201 Created)
 
@@ -241,9 +271,9 @@ Content-Type: application/json
 | HTTP | `code` | 발생 조건 | 시나리오 ID |
 |------|--------|----------|-------------|
 | 201 | — | 정상 가입 | `SC-USER-01` |
-| 400 | `INVALID_REQUEST` | 필수 필드 누락 / 형식 오류 | `SC-USER-02` |
+| 400 | `INVALID_REQUEST` | 필수 필드 누락 / 형식 오류 / 길이 초과 (`name` 51자, `email` 255자) / trim 후 빈 문자열 | `SC-USER-02` |
 | 422 | `PASSWORD_POLICY_VIOLATION` | 비밀번호 길이/조합 위반 | `SC-USER-03` |
-| 409 | `DUPLICATE_EMAIL` | 이미 가입된 이메일 | `SC-USER-04` |
+| 409 | `DUPLICATE_EMAIL` | 이미 가입된 이메일 (정규화 후 비교) | `SC-USER-04` |
 
 #### 예제 — 비밀번호 정책 위반
 
@@ -298,9 +328,11 @@ Content-Type: application/json
 
 | 필드 | 타입 | 제약 |
 |------|------|------|
-| `title` | string | 필수, 1~100자 |
+| `title` | string | 필수, **trim 후** 1~100자 |
 | `maxCapacity` | int | 필수, > 0 |
 | `price` | int | 필수, >= 0 |
+
+> `title`은 DTO 진입 시점에 양 끝 공백 trim 적용 후 길이 검증. `"  스프링  "` → trim → `"스프링"` 통과.
 
 #### 응답 (201 Created)
 
@@ -324,8 +356,8 @@ Content-Type: application/json
 | HTTP | `code` | 발생 조건 | 시나리오 ID |
 |------|--------|----------|-------------|
 | 201 | — | 정상 등록 | `SC-COURSE-01` |
-| 400 | `INVALID_REQUEST` | 필수 필드 누락 / 음수 정원·가격 | `SC-COURSE-02` |
-| 401 | `UNAUTHORIZED` | `X-User-Id` 누락 | `SC-COURSE-03` |
+| 400 | `INVALID_REQUEST` | 필수 필드 누락 / 음수 정원·가격 / `title` 101자 초과 / trim 후 빈 문자열 | `SC-COURSE-02` |
+| 401 | `UNAUTHORIZED` | `X-User-Id` 누락 / 형식 오류 / 미존재 ID | `SC-COURSE-03` |
 | 403 | `FORBIDDEN` | 수강생이 등록 시도 | `SC-COURSE-04` |
 
 #### 예제 — 수강생 권한 거부
@@ -368,11 +400,21 @@ GET /api/courses?page=0&size=20&sort=recent
 | `size` | int | 20 | 1~100 |
 | `sort` | string | `recent` | `recent` / `popular` / `rate` |
 
-| `sort` 값 | 의미 | 기준 |
-|-----------|------|------|
-| `recent` | 최근 등록순 | `created_at DESC` |
-| `popular` | 신청자 많은 순 | `enrollment_count DESC` |
-| `rate` | 신청률 높은 순 | `enrollment_count / max_capacity DESC` |
+| `sort` 값 | 의미 | 기준 (다단 tiebreaker 포함) |
+|-----------|------|------------------------------|
+| `recent` | 최근 등록순 | `created_at DESC, id DESC` |
+| `popular` | 신청자 많은 순 | `enrollment_count DESC, created_at DESC, id DESC` |
+| `rate` | 신청률 높은 순 | `(enrollment_count * 1.0 / max_capacity) DESC, created_at DESC, id DESC` |
+
+#### tiebreaker 사유
+
+1차 정렬 키 동률 시 결정적 순서 보장 — 페이지네이션에서 페이지 간 **중복/누락 방지**. 특히 `popular`/`rate`는 신규 강의 다수일 때 1차 키 동률(예: `enrollment_count=0`, `rate=0`)이 흔함.
+
+- **2차 `created_at DESC`**: 사용자 직관 ("같은 신청자 수면 최근 등록순") 부합.
+- **3차 `id DESC`**: 동일 시각 등록 시 결정적 순서 보장 (PK 단조 증가 활용).
+- `rate` 부동소수점 동률(예: 1/2 = 0.5와 5/10 = 0.5)도 다단 tiebreaker로 자연 해소.
+
+> 운영 인덱스 검토: `(enrollment_count, created_at, id)` 복합 인덱스. MVP는 H2 풀 스캔으로 OOS. [erd.md §5](./erd.md) 참조.
 
 #### 응답 (200 OK)
 
@@ -452,7 +494,11 @@ Content-Type: application/json
 |----------|------|------|
 | `X-User-Id` | int | 필수 |
 | `Idempotency-Key` | string | 선택, 1~300자 |
-| `courseIds` | int[] | 필수, 1~50개, 중복 제거됨 |
+| `courseIds` | int[] | 필수, 1~50개. 각 ID는 양의 정수 (`@Positive`). **중복 허용** — 강의별 결과 반환 |
+
+> **중복 허용 사유**: 입력↔응답 1:1 매핑 보존 + 부분 성공/실패 모델 일관성. `[100, 100, 101]` 입력 시 results 3개 반환 — 첫 100은 SUCCESS, 두 번째 100은 `DUPLICATE_ENROLLMENT` (DB 유니크 제약이 자연 방어), 101은 SUCCESS. 시나리오 `SC-ENROLL-DEDUP-01` 참조.
+
+> **0/음수/null 처리**: Bean Validation `@Positive @NotNull` 위반은 입력 형식 검증 단계에서 400 `INVALID_REQUEST`로 거부 (per-item 처리 영역 외). 양수지만 미존재 ID는 200 + per-item `COURSE_NOT_FOUND`로 부분 실패.
 
 #### 응답 (200 OK)
 
@@ -502,12 +548,14 @@ Content-Type: application/json
 | 200 | — | 전체 성공 | `SC-ENROLL-01` |
 | 200 | — | 부분 성공/실패 | `SC-ENROLL-PARTIAL-01` |
 | 200 | — | 전체 실패 (모두 정원 초과 등) | `SC-ENROLL-02` |
+| 200 | — | 단일 요청 내 동일 courseId 중복 — 첫 건 SUCCESS, 나머지 DUPLICATE_ENROLLMENT | `SC-ENROLL-DEDUP-01` |
 | 200 | — | 멱등 재요청 — 저장된 응답 반환 | `SC-ENROLL-IDEMPOTENT-01` |
-| 400 | `INVALID_REQUEST` | `courseIds` 누락 / 빈 배열 / 50개 초과 | `SC-ENROLL-03` |
+| 200 | — | 응답 16KB 초과 → 캐시 미적용, 재요청 시 R3로 모두 DUPLICATE_ENROLLMENT | `SC-ENROLL-IDEMPOTENT-LARGE-01` |
+| 400 | `INVALID_REQUEST` | `courseIds` 누락 / 빈 배열 / 50개 초과 / 0·음수·null 포함 | `SC-ENROLL-03` |
 | 400 | `INVALID_IDEMPOTENCY_KEY` | 멱등키 300자 초과 | `SC-ENROLL-IDEMPOTENT-04` |
-| 401 | `UNAUTHORIZED` | `X-User-Id` 누락 | `SC-ENROLL-04` |
+| 401 | `UNAUTHORIZED` | `X-User-Id` 누락 / 형식 오류 / 미존재 ID | `SC-ENROLL-04` |
 | 409 | `IDEMPOTENT_REQUEST_PROCESSING` | 동일 멱등키 처리 중 | `SC-ENROLL-IDEMPOTENT-03` |
-| 422 | `IDEMPOTENT_REQUEST_MISMATCH` | 동일 멱등키 + 다른 본문 | `SC-ENROLL-IDEMPOTENT-02` |
+| 422 | `IDEMPOTENT_REQUEST_MISMATCH` | 동일 멱등키 + 다른 본문 (순서·공백 다른 경우 포함) | `SC-ENROLL-IDEMPOTENT-02` |
 
 #### 케이스 표 — 강의별 단위 (`results[].errorCode`)
 
@@ -622,3 +670,5 @@ HTTP/1.1 200 OK
 | `SC-ENROLL-CONCURRENCY-XX` | 수강 신청 동시성 |
 | `SC-ENROLL-IDEMPOTENT-XX` | 수강 신청 멱등성 |
 | `SC-ENROLL-PARTIAL-XX` | 수강 신청 부분 성공/실패 |
+| `SC-ENROLL-DEDUP-XX` | 수강 신청 단일 요청 내 중복 |
+| `SC-COMMON-XX` | 공통 — HTTP/Content-Type/Body 파싱 |

@@ -43,8 +43,11 @@
 - `DomainException extends RuntimeException` (추상) — `code()`, `httpStatus()` 추상 메서드
 - `DuplicateEmailException` (409, `DUPLICATE_EMAIL`)
 - `PasswordPolicyViolationException` (422, `PASSWORD_POLICY_VIOLATION`)
-
-> 글로벌 예외 핸들러는 step3에서 작성. 본 step에선 예외 던지기만.
+- `ErrorResponse` (Record) — 공통 응답 형식 `{code, message, details}` ([api-spec.md §2.2](../../docs/api-spec.md))
+- **`GlobalExceptionHandler` (`@RestControllerAdvice`) — minimal 매핑**:
+  - `DomainException` → `httpStatus()` + `ErrorResponse(code, message, null)`
+  - `MethodArgumentNotValidException` → 400 `INVALID_REQUEST` + `details.violations[{field, reason}]`
+  - step3에서 `UnauthorizedException`, `ForbiddenException`, `INVALID_PAGE_PARAMETER`, JSON 파싱 에러, 기타 도메인 예외 매핑을 확장한다.
 
 ### Config (`com.example.course.common.config`)
 - `PasswordEncoderConfig` — `BCryptPasswordEncoder` Bean

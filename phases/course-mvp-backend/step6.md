@@ -49,10 +49,11 @@ public sealed interface IdempotencyPrecheck {
       1. 키 형식 검증 (길이 1~300) — 위반은 Controller 단에서 사전 처리 (precheck에 들어오지 않음)
       2. 기존 레코드 조회
       3. 없으면 `IN_PROGRESS` INSERT → `Proceed()`
-      4. `COMPLETED` + bodyHash 동일 → `Cached(...)`
-      5. `COMPLETED` + bodyHash 다름 → `Mismatch()`
-      6. `IN_PROGRESS` + lazy 검증 (created_at + 30s > now) → `Processing()`
-      7. `IN_PROGRESS` + stale → 기존 레코드를 새 IN_PROGRESS로 갱신 → `Proceed()`
+      4. **`COMPLETED` + TTL(1일) 초과 → lazy 검증 적중 → 기존 레코드를 새 IN_PROGRESS로 갱신 → `Proceed()`** ([concurrency.md §3.5](../../docs/concurrency.md) lazy 검증 + 배치 이중 전략의 lazy 측)
+      5. `COMPLETED` + TTL 이내 + bodyHash 동일 → `Cached(...)`
+      6. `COMPLETED` + TTL 이내 + bodyHash 다름 → `Mismatch()`
+      7. `IN_PROGRESS` + 처리 중 (created_at + 30s > now) → `Processing()`
+      8. `IN_PROGRESS` + stale → 기존 레코드를 새 IN_PROGRESS로 갱신 → `Proceed()`
   - `complete(Long userId, String key, String url, String method, int httpStatus, String body)`
     - `@Transactional(propagation = Propagation.REQUIRES_NEW)`
     - **본문 8KB 초과**: 캐시 미적용 — 기존 IN_PROGRESS 레코드 삭제 (다음 동일 키 요청은 재처리)

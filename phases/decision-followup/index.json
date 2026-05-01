@@ -1,0 +1,102 @@
+{
+  "task_id": "decision-followup",
+  "name": "결정 9개 코드 반영",
+  "branch": "feat/decision-followup",
+  "created_at": "2026-05-01T00:00:00+00:00",
+  "started_at": "2026-05-01T01:05:00+00:00",
+  "completed_at": "2026-05-01T01:28:30+00:00",
+  "steps": [
+    {
+      "id": "step0",
+      "title": "Common DTO 정규화 — trim·lowercase·길이 검증 (결정 ①⑧)",
+      "file": "step0.md",
+      "status": "completed",
+      "started_at": "2026-05-01T01:05:00+00:00",
+      "completed_at": "2026-05-01T01:10:00+00:00",
+      "failed_at": null,
+      "retry_count": 0,
+      "summary": "SignUpRequest 컴팩트 생성자(name/phone trim, email trim+lowercase, password 정규화 없음) + email @Size(max=254). CreateCourseRequest 컴팩트 생성자(title trim). UserSignUpControllerTest Examples 확장(name 51자/trim 후 빈 문자열/email 255자). UserSignUpIntegrationTest SC-USER-04-CASE 정정(정규화 후 동일 → 409). CourseRegisterControllerTest Examples 확장(title 101자/trim 후 빈 문자열). 전체 회귀 통과.",
+      "ac_commands": [
+        "./gradlew build",
+        "./gradlew test --tests \"*User*\"",
+        "./gradlew test --tests \"*Course*\""
+      ]
+    },
+    {
+      "id": "step1",
+      "title": "Auth 인증 응답 — X-User-Id details.reason 힌트 (결정 ②)",
+      "file": "step1.md",
+      "status": "completed",
+      "started_at": "2026-05-01T01:11:00+00:00",
+      "completed_at": "2026-05-01T01:14:30+00:00",
+      "failed_at": null,
+      "retry_count": 0,
+      "summary": "UnauthorizedException Reason enum(MISSING/INVALID_FORMAT/USER_NOT_FOUND) + getDetails(). DomainException 베이스에 getDetails() nullable. ErrorResponse.from(e)가 details 자동 포함. LoginUserArgumentResolver 분기 강화(헤더 누락/빈 문자열/정수 아님/음수0/미존재 분리). LoginUserArgumentResolverTest reason 기반 갱신 + 음수 케이스 추가. EnrollmentControllerTest SC-ENROLL-04 Outline(6 케이스). 회귀 통과.",
+      "ac_commands": [
+        "./gradlew build",
+        "./gradlew test --tests \"*Auth*\" --tests \"*Exception*\""
+      ]
+    },
+    {
+      "id": "step2",
+      "title": "Course Listing 정렬 다단 tiebreaker (결정 ③)",
+      "file": "step2.md",
+      "status": "completed",
+      "started_at": "2026-05-01T01:15:00+00:00",
+      "completed_at": "2026-05-01T01:17:00+00:00",
+      "failed_at": null,
+      "retry_count": 0,
+      "summary": "CourseSort.sortObject() RECENT/POPULAR 다단 정렬 추가(createdAt DESC, id DESC). CourseRepository.findCourseListItemsByRate ORDER BY 다단. CourseListRepositoryTest SC-COURSE-LIST-TIEBREAKER-01 신설(B/C 동시각 → id DESC로 C가 먼저). CourseListIntegrationTest SC-COURSE-LIST-TIEBREAKER-02 신설(25개 동률 페이지 0/1/2 합집합 25개 unique). 회귀 통과.",
+      "ac_commands": [
+        "./gradlew build",
+        "./gradlew test --tests \"*CourseList*\""
+      ]
+    },
+    {
+      "id": "step3",
+      "title": "Enrollment 요청 검증 — courseIds 중복 허용·@Positive·byte-equal 시나리오 (결정 ④⑤⑦)",
+      "file": "step3.md",
+      "status": "completed",
+      "started_at": "2026-05-01T01:18:00+00:00",
+      "completed_at": "2026-05-01T01:20:00+00:00",
+      "failed_at": null,
+      "retry_count": 0,
+      "summary": "EnrollmentRequest LinkedHashSet dedup 제거 + @Positive @NotNull 추가. EnrollmentControllerTest invalidInputs Examples 확장(0/음수/null). EnrollmentPartialIntegrationTest 기존 dedup 테스트 → SC-ENROLL-DEDUP-01로 정정(입력↔응답 1:1 매핑 검증). EnrollmentIdempotencyTest SC-ENROLL-IDEMPOTENT-02 Outline 변환(3 케이스: ID 다름/순서 다름/길이 다름). 회귀 통과.",
+      "ac_commands": [
+        "./gradlew build",
+        "./gradlew test --tests \"*Enrollment*\" --tests \"!*Concurrency*\""
+      ]
+    },
+    {
+      "id": "step4",
+      "title": "Idempotency 16KB 상향 + LARGE 시나리오 (결정 ⑥)",
+      "file": "step4.md",
+      "status": "completed",
+      "started_at": "2026-05-01T01:21:00+00:00",
+      "completed_at": "2026-05-01T01:25:30+00:00",
+      "failed_at": null,
+      "retry_count": 0,
+      "summary": "IdempotencyPolicy.RESPONSE_BODY_MAX_BYTES = 16*1024(16384) + IdempotencyKeyEntity.responseBody @Column(length=16384). docs(erd/concurrency) VARCHAR(16000)→16384 정정. IdempotencyServiceTest 8KB→16KB + 경계 캐시 적용 신설. EnrollmentIdempotencyTest SC-ENROLL-IDEMPOTENT-LARGE-01 신설(precheck+complete 16KB+ 시뮬레이션→캐시 미적용→재요청 R3 방어). 회귀 통과.",
+      "ac_commands": [
+        "./gradlew build",
+        "./gradlew test --tests \"*Idempotency*\""
+      ]
+    },
+    {
+      "id": "step5",
+      "title": "Common HTTP 핸들러 — Content-Type 415·Malformed JSON 400 (결정 ⑨)",
+      "file": "step5.md",
+      "status": "completed",
+      "started_at": "2026-05-01T01:26:00+00:00",
+      "completed_at": "2026-05-01T01:28:30+00:00",
+      "failed_at": null,
+      "retry_count": 0,
+      "summary": "GlobalExceptionHandler에 HttpMediaTypeNotSupportedException 핸들러(415 + UNSUPPORTED_MEDIA_TYPE) + handleNotReadable에 isEmptyBody 분기(EMPTY_BODY/MALFORMED_BODY). HttpRequestValidationTest 신설(unsupportedContentTypes 2 + 헤더 누락 + malformedBodies 3 + 빈 본문). SC-COMMON-CONTENT-TYPE-01, SC-COMMON-MALFORMED-01 통과. 회귀 통과."
+      "ac_commands": [
+        "./gradlew build",
+        "./gradlew test --tests \"*HttpRequestValidation*\"",
+        "./gradlew test"
+      ]
+    }
+  ]
+}

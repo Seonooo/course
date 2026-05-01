@@ -184,6 +184,36 @@ DomainException (추상, RuntimeException 상속)
 - 글로벌 핸들러(`@RestControllerAdvice`)에서 타입별로 HTTP 코드 매핑
 - 응답 형식·HTTP 코드는 [api-spec.md §3](../api-spec.md) 카탈로그를 단일 출처로 사용
 
+### Global Exception Handler 작성 룰 (필수)
+
+step8에서 발견된 함정을 룰화 — 다음 핸들러 작성·확장 시 반드시 준수.
+
+**1. fallback `@ExceptionHandler(Exception.class)`는 반드시 stack trace 로깅**
+
+```java
+private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+@ExceptionHandler(Exception.class)
+public ResponseEntity<ErrorResponse> handleUnknown(Exception e) {
+    log.error("Unhandled exception in request processing", e);  // ← 필수
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .body(ErrorResponse.of("INTERNAL_ERROR", "서버 내부 오류가 발생했습니다."));
+}
+```
+
+→ 로깅 없으면 5xx 발생 시 원인이 깜깜. 운영 디버깅 자체가 불가.
+
+**2. Spring 표준 예외는 specific handler로 4xx 매핑** (fallback 500에 잡히지 않게)
+
+| Spring 예외 | 매핑 | 의미 |
+|------------|------|------|
+| `MethodArgumentNotValidException` | 400 `INVALID_REQUEST` | Bean Validation 위반 |
+| `MethodArgumentTypeMismatchException` | 400 `INVALID_REQUEST` 또는 `INVALID_PAGE_PARAMETER` | 타입 변환 실패 |
+| `HttpMessageNotReadableException` | 400 `INVALID_REQUEST` | JSON 파싱 실패 (잘못된 본문, 인코딩 오류, 알 수 없는 enum 값 등) |
+| `Exception` (fallback) | 500 `INTERNAL_ERROR` | 그 외 (반드시 로깅) |
+
+→ Spring 표준 예외가 fallback에 잡히면 클라이언트가 500을 받아 운영자가 4xx인 줄 모르고 디버깅 시간을 낭비한다.
+
 ---
 
 ## 7. 포매터 — Spotless + Google Java Format

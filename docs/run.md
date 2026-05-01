@@ -67,6 +67,34 @@ java -jar build/libs/course-*.jar
 
 ---
 
+## 3.5 Swagger UI 접속
+
+애플리케이션 기동 후 다음 경로에서 라이브 테스트 가능:
+
+| 경로 | 설명 |
+|------|------|
+| `http://localhost:8080/swagger-ui.html` | 브라우저 UI (302 → `/swagger-ui/index.html`) |
+| `http://localhost:8080/v3/api-docs` | OpenAPI 3.1 JSON 스펙 |
+
+Swagger UI에서 4개 API ([User](./api-spec.md#41-post-apiusers--회원-가입) / [Course](./api-spec.md#42-post-apicourses--강의-등록) 2개 / [Enrollment](./api-spec.md#44-post-apienrollments--수강-신청))를 즉석 호출할 수 있다.
+
+### Authorize — `X-User-Id` 한 번 입력 → 인증 API에 자동 첨부
+
+인증이 필요한 메서드에는 **자물쇠 아이콘**이 표시된다. 우상단 **Authorize** 버튼을 클릭하면 모달에서 `X-User-Id` 값을 한 번만 입력하면 되고, 이후 호출 시 해당 헤더가 자동으로 첨부된다.
+
+| API | 자물쇠 표시 | 비고 |
+|-----|------------|------|
+| `POST /api/users` | ❌ | 비로그인 (회원가입) |
+| `GET /api/courses` | ❌ | 누구나 조회 가능 |
+| `POST /api/courses` | ✅ | 강사 (`userType=INSTRUCTOR`) ID 입력 |
+| `POST /api/enrollments` | ✅ | 수강생/강사 모두 가능 |
+
+> **구현 메모**: `OperationCustomizer`가 `@LoginUser` 파라미터를 가진 핸들러에 `SecurityRequirement`를 자동 부착한다. 컨트롤러에 별도 어노테이션을 달지 않아도 된다. 향후 새 엔드포인트도 `@LoginUser`만 사용하면 자동 적용 → 어노테이션 누락에 의한 drift 방지.
+
+> ⚠️ **명세의 단일 출처(SoT)는 [api-spec.md](./api-spec.md)** 이며, Swagger UI는 자동 추출 정보 + 최소 어노테이션(`@Tag`, `@Operation` summary)으로 동작한다. 시나리오 ID·동시성/멱등성 정책·에러 카탈로그·예제 등 상세는 모두 마크다운 docs를 참조한다 — Swagger UI에는 의도적으로 `@ApiResponse` 다중 어노테이션을 두지 않는다 (drift 방지).
+
+---
+
 ## 4. H2 콘솔 접속
 
 | 항목 | 값 |
@@ -322,6 +350,20 @@ sdk use java 21.0.x-tem
 ./gradlew build           # 재빌드
 ```
 
+### Windows에서 cURL 한글 본문 — 인코딩 깨짐
+
+Windows + Git Bash + cURL 조합에서 한글 본문 시 OS 코드페이지(cp949)와 UTF-8 사이 변환이 깨져 `400 INVALID_REQUEST` 응답이 발생할 수 있다.
+
+**해결**:
+
+1. 본문을 파일로 분리 후 `--data-binary @file.json`:
+   ```bash
+   echo '{"name":"홍길동","email":"hong@example.com","phone":"010-1234-5678","password":"Pass12","userType":"STUDENT"}' > body.json
+   curl -X POST http://localhost:8080/api/users -H "Content-Type: application/json" --data-binary @body.json
+   ```
+2. PowerShell 또는 IDE의 HTTP 클라이언트(IntelliJ HTTP Client, Bruno, Postman) 사용
+3. WSL 또는 Linux/macOS 터미널 사용 (UTF-8 기본)
+
 ---
 
 ## 9. 평가용 5분 시연 시퀀스
@@ -347,10 +389,18 @@ java -version            # 21 확인
 
 ### Step 4 — 애플리케이션 기동 + 4개 API 호출 (2분)
 ```bash
-./gradlew bootRun &
-# 별도 터미널에서:
-# 위 §5의 cURL 시퀀스 실행 (회원가입 → 강의등록 → 목록조회 → 신청)
+./gradlew bootRun
 ```
+
+권장 — **Swagger UI** (`http://localhost:8080/swagger-ui.html`):
+1. `POST /api/users` 호출 → 강사(`INSTRUCTOR`) 1, 수강생(`STUDENT`) 1 가입 (응답의 `id` 메모)
+2. 우상단 **Authorize** 클릭 → `X-User-Id` 값에 강사 id 입력 → Authorize → Close
+3. `POST /api/courses` 호출 → 강의 등록 (자물쇠 아이콘 → 자동 첨부)
+4. `GET /api/courses` 호출 — `sort` dropdown에서 RECENT/POPULAR/RATE 선택해 정렬 결과 확인
+5. **Authorize** 다시 열어 수강생 id로 변경 → `POST /api/enrollments` 호출
+6. (선택) 동일 호출에 `Idempotency-Key` 헤더 채우고 2회 → 1차와 동일 응답 + DB 변경 없음 확인
+
+또는 cURL — 별도 터미널에서 위 §5의 cURL 시퀀스 실행 (회원가입 → 강의등록 → 목록조회 → 신청).
 
 ### Step 5 — H2 콘솔에서 정합성 쿼리 (선택)
 - `http://localhost:8080/h2-console` 접속

@@ -32,7 +32,9 @@
 - `InstructorSummary` (Record): `id`, `name`
 - `CourseResponse` (Record): `id, title, maxCapacity, price, enrollmentCount, instructor:InstructorSummary, createdAt` (단건 응답)
 - `CourseListItem` (Record, **DTO Projection 대상**): `id, title, price, maxCapacity, enrollmentCount, instructor:InstructorSummary, createdAt`
-- `PageResponse<T>` (Record 또는 일반): `content, page, size, totalElements, totalPages` — 공통화 (api-spec.md §2.4 형식)
+
+### 공통 DTO (`com.example.course.common.dto`)
+- `PageResponse<T>` (Record): `content, page, size, totalElements, totalPages` — 모든 페이징 응답 공통 형식 ([api-spec.md §2.4](../../docs/api-spec.md))
 
 ### Service (`com.example.course.course.service`)
 - `CourseService.createCourse(userId, CreateCourseRequest): CourseResponse`
@@ -55,7 +57,7 @@
 - `InvalidPageParameterException` (400, `INVALID_PAGE_PARAMETER`)
 
 ### 테스트
-- `CourseRegisterControllerTest` (`@WebMvcTest`) — `SC-COURSE-02`, `SC-COURSE-03`
+- `CourseRegisterControllerTest` (`@WebMvcTest`) — `SC-COURSE-02` (SC-COURSE-03은 step3에서 인증 ArgumentResolver 도입 시 추가)
 - `CourseRegisterIntegrationTest` (`@SpringBootTest`) — `SC-COURSE-01`, `SC-COURSE-04~07`
 - `CourseListControllerTest` (`@WebMvcTest`) — `SC-COURSE-LIST-03` (Outline)
 - `CourseListRepositoryTest` (`@DataJpaTest`) — `SC-COURSE-LIST-04~06` (정렬 검증)
@@ -69,7 +71,7 @@
 ```
 
 시나리오 통과:
-- `SC-COURSE-01~07` (강의 등록)
+- `SC-COURSE-01, 02, 04~07` (강의 등록 — SC-COURSE-03은 step3 영역)
 - `SC-COURSE-LIST-01~09`, `SC-COURSE-LIST-08-OOR`, `SC-COURSE-LIST-COMBO-01` (목록 조회)
 - **`SC-COURSE-LIST-NPLUS1-01`** N+1 미발생 (목록 1 + count 1 = 2 쿼리)
 
@@ -83,14 +85,14 @@
         .unwrap(SessionFactory.class).getStatistics();
     stats.clear();
 
-    // 강사 1명 + 강의 5개 setup
-    courseService.getCourses(PageRequest.of(0, 20), CourseSort.RECENT);
+    // 강사 1명 + 강의 25개 setup (size=20보다 많게 — Spring Data Page의 count 쿼리 short-circuit 회피)
+    courseService.getCourses(0, 20, CourseSort.RECENT);
 
     long queryCount = stats.getPrepareStatementCount();
-    assertThat(queryCount).isEqualTo(1L);  // 카운트 쿼리 제외 시 1, totalElements 카운트 포함 시 2 — 정책 결정 필요
+    assertThat(queryCount).isEqualTo(2L);  // content 1 + count 1
     ```
   - **결정**: `Page<T>`는 자동으로 count 쿼리를 추가 발행 → **2 쿼리 (목록 1 + count 1) 허용**. 단 N+1 의심되는 instructor join은 1 쿼리에 포함되어야 함
-- 검증 강의 수: 5~10개로 설정해 N=1 vs N+1 차이가 명확히 드러나도록
+- 검증 강의 수: **25개 이상** (size=20보다 많아야 count 쿼리가 정상 발행됨). N=1 vs N+1 차이는 (1 vs 1+25=26)로 명확
 
 ## 검증 절차
 1. `./gradlew build`

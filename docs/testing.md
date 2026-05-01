@@ -120,29 +120,66 @@ flowchart TB
 | 동일 회원 동시 2건 | 1건만 SUCCESS, 1건 `DUPLICATE_ENROLLMENT` |
 | 동일 멱등키 동시 2건 | 1건 처리 + 1건 `IDEMPOTENT_REQUEST_PROCESSING` 또는 둘 다 동일 응답 |
 
-#### 구현 패턴
+#### 권장 헬퍼 — `ConcurrencyTestSupport`
+
+`src/test/java/com/example/course/support/ConcurrencyTestSupport.java`에 정의된 헬퍼를 사용한다.
+헬퍼는 다음 룰을 따라 작성되었으며, 새 동시성 테스트도 동일 룰을 준수해야 한다.
 
 ```java
-int threadCount = 100;
-ExecutorService executor = Executors.newFixedThreadPool(32);
-CountDownLatch ready = new CountDownLatch(threadCount);
-CountDownLatch start = new CountDownLatch(1);
-CountDownLatch done = new CountDownLatch(threadCount);
-
-for (int i = 0; i < threadCount; i++) {
-    executor.submit(() -> {
-        ready.countDown();
-        start.await();              // 모든 스레드를 동시 출발선에 정렬
-        // 신청 API 호출
-        done.countDown();
-    });
-}
-ready.await();
-start.countDown();                  // 일제히 출발
-done.await();
-
-// 검증: enrollment_count == 정원, 성공 응답 수 == 정원
+ConcurrencyTestSupport.runConcurrently(100, idx -> {
+    // idx번째 스레드의 작업 — 예: enroll API 호출
+});
+// 헬퍼 반환 후 검증: enrollment_count == 정원, 성공 응답 수 == 정원
 ```
+
+#### 동시성 테스트 작성 룰 (필수)
+
+**1. Pool size = threadCount (cap 금지)**
+
+```java
+// ❌ 잘못: 32로 cap → CyclicBarrier가 100개 도달 못 기다리고 BrokenBarrierException
+ExecutorService executor = Executors.newFixedThreadPool(Math.min(threadCount, 32));
+
+// ✅ 올바름: 모든 스레드가 실제로 동시 진행되어야 race 재현
+ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+```
+
+→ 동시성 테스트는 운영 부하가 아니라 **race window 재현**이 목적. cap하면 큐잉되어 race가 사라진다.
+
+**2. 출발 동기화는 CyclicBarrier 1개 권장**
+
+CountDownLatch 3개(ready / start / done)보다 의도가 명확하고 코드가 짧다.
+
+```java
+CyclicBarrier startBarrier = new CyclicBarrier(threadCount);
+// 각 스레드: startBarrier.await(timeout, unit) → 모두 도달 시 일제히 출발
+```
+
+**3. 첫 스레드 예외 명시 노출 (silent fail 방지)**
+
+스레드 내 `Throwable`을 `AtomicReference`에 캡처해 호출자에 `AssertionError`로 던진다.
+캡처 안 하면 thread 내 NPE·HTTP 통신 오류·DB 예외가 모두 사라져 fail 원인이 깜깜하다.
+
+```java
+AtomicReference<Throwable> firstError = new AtomicReference<>();
+// catch (Throwable t) { firstError.compareAndSet(null, t); }
+// 종료 후: if (firstError.get() != null) throw new AssertionError(...);
+```
+
+**4. 타임아웃 — `awaitTermination(60s)` + `shutdownNow()`**
+
+`done.await(30s)`는 IDE/CI 환경에서 빠듯할 수 있다. 60초 권장.
+완료 후 반드시 `shutdownNow()`로 잔여 thread 정리.
+
+**5. Thread 수 가이드라인**
+
+| 정원 N에 대한 동시 thread | 권장 여부 | 비고 |
+|--------------------------|----------|------|
+| `N × 5~10` (권장) | ✅ | race 정확 재현 + 자원 안전. 정원 10 → 50~100 |
+| `N × 10~30` | △ | 자원 부담 시작. CI worker에서 가능 |
+| `N × 30+` | ❌ | CI timeout / 메모리 위험. 운영 부하 모사는 별도 도구로 |
+
+**절대 상한**: 200~300 (Java thread stack 1MB × N + Spring 컨텍스트). 그 이상은 자원 부담.
 
 **검증 후 정합성 확인** (PRD §6.2):
 ```sql
@@ -191,11 +228,13 @@ WHERE c.id = ? GROUP BY c.id
 |-------|-------|
 | `SC-USER-XX` | 회원 가입 |
 | `SC-COURSE-XX` | 강의 등록 |
-| `SC-COURSE-LIST-XX` | 강의 목록 조회 |
+| `SC-COURSE-LIST-XX` | 강의 목록 조회 (`SC-COURSE-LIST-TIEBREAKER-XX` 포함) |
 | `SC-ENROLL-XX` | 수강 신청 일반 |
 | `SC-ENROLL-CONCURRENCY-XX` | 수강 신청 동시성 |
-| `SC-ENROLL-IDEMPOTENT-XX` | 수강 신청 멱등성 |
+| `SC-ENROLL-IDEMPOTENT-XX` | 수강 신청 멱등성 (`SC-ENROLL-IDEMPOTENT-LARGE-XX` 포함) |
 | `SC-ENROLL-PARTIAL-XX` | 수강 신청 부분 성공/실패 |
+| `SC-ENROLL-DEDUP-XX` | 수강 신청 단일 요청 내 중복 |
+| `SC-COMMON-XX` | 공통 — HTTP/Content-Type/Body 파싱 |
 
 ### 사용 규칙
 
@@ -307,7 +346,7 @@ Scenario Outline: 비밀번호 길이 정책 위반 [SC-USER-03]
     | password    | length | expectedReason       |
     | "Ab1"       | 3      | 최소 6자 미만        |
     | "Abc12"     | 5      | 최소 6자 미만        |
-    | "Abcd12345A"| 11     | 최대 10자 초과       |
+    | "Abcd12345AB"| 11    | 최대 10자 초과       |
     | ""          | 0      | 빈 문자열            |
 ```
 
@@ -351,13 +390,18 @@ Scenario Outline: 필수 필드 또는 형식 오류 [SC-USER-02]
   Examples:
     | missingOrInvalidField   | violatedField | invalidValue       |
     | name 누락               | name          | (omitted)          |
+    | name 51자 초과          | name          | "a" * 51           |
+    | name trim 후 빈 문자열  | name          | "   "              |
     | email 누락              | email         | (omitted)          |
     | email 형식 오류         | email         | "not-an-email"     |
+    | email 255자 초과        | email         | "a"*250 + "@x.co"  |
     | phone 누락              | phone         | (omitted)          |
     | phone 형식 오류         | phone         | "abcd"             |
     | userType 누락           | userType      | (omitted)          |
     | userType 잘못된 값      | userType      | "ADMIN"            |
 ```
+
+> 길이 경계는 trim **후** 길이로 검증한다. `email`은 trim + lowercase 정규화 후 길이 검증.
 
 ### 9.7 이메일 중복
 
@@ -368,16 +412,16 @@ Scenario: 이미 등록된 이메일로 가입 시도 [SC-USER-04]
   Then 응답 코드는 409이다
   And 에러 코드는 "DUPLICATE_EMAIL"이다
 
-Scenario: 이메일 중복은 대소문자 구분 [SC-USER-04-CASE]
+Scenario: 이메일 정규화 — 대소문자·공백 무관 동일 이메일 인식 [SC-USER-04-CASE]
   Given "hong@example.com" 이메일로 가입된 회원이 있다
-  When 이메일을 "Hong@Example.com"으로 가입을 요청하면
-  Then 응답 코드는 정책에 따라 결정된다
+  When 이메일을 "  Hong@Example.com  "으로 가입을 요청하면
+  Then 응답 코드는 409이다
+  And 에러 코드는 "DUPLICATE_EMAIL"이다
 
-  # 결정 필요: 정규화 정책 (소문자 통일)을 둘 것인가
-  # MVP 채택안: VARCHAR 비교(대소문자 구분). 운영 확장 시 정규화 도입 검토.
+  # 정책: trim + 소문자 정규화 후 비교 ([api-spec.md §4.1](./api-spec.md) 정규화 정책 참조)
 ```
 
-> SC-USER-04-CASE는 정책 결정이 필요한 시나리오. 평가 시점에 정책을 명확히 하기 위해 명시.
+> SC-USER-04-CASE는 이메일 정규화 정책의 직접 검증. `trim + lowercase` 정규화로 실수성 중복 가입을 차단하고 PRD §6.2 "이메일 유일성"의 실질을 충족한다.
 
 ### 9.8 동시 가입 — 이메일 유니크 제약 검증
 
@@ -474,13 +518,15 @@ Scenario Outline: 입력값 검증 실패 [SC-COURSE-02]
   And details.violations에 field "<violatedField>"가 포함된다
 
   Examples:
-    | title       | maxCapacity | price | httpStatus | errorCode       | violatedField | 사유                |
-    | (omitted)   | 10          | 50000 | 400        | INVALID_REQUEST | title         | 필수 누락           |
-    | 스프링      | (omitted)   | 50000 | 400        | INVALID_REQUEST | maxCapacity   | 필수 누락           |
-    | 스프링      | 10          |       | 400        | INVALID_REQUEST | price         | 필수 누락           |
-    | 스프링      | 0           | 50000 | 400        | INVALID_REQUEST | maxCapacity   | 정원 양의 정수 위반 |
-    | 스프링      | -1          | 50000 | 400        | INVALID_REQUEST | maxCapacity   | 음수 정원           |
-    | 스프링      | 10          | -100  | 400        | INVALID_REQUEST | price         | 음수 가격           |
+    | title       | maxCapacity | price | httpStatus | errorCode       | violatedField | 사유                  |
+    | (omitted)   | 10          | 50000 | 400        | INVALID_REQUEST | title         | 필수 누락             |
+    | "a"*101     | 10          | 50000 | 400        | INVALID_REQUEST | title         | 101자 초과            |
+    | "   "       | 10          | 50000 | 400        | INVALID_REQUEST | title         | trim 후 빈 문자열     |
+    | 스프링      | (omitted)   | 50000 | 400        | INVALID_REQUEST | maxCapacity   | 필수 누락             |
+    | 스프링      | 10          |       | 400        | INVALID_REQUEST | price         | 필수 누락             |
+    | 스프링      | 0           | 50000 | 400        | INVALID_REQUEST | maxCapacity   | 정원 양의 정수 위반   |
+    | 스프링      | -1          | 50000 | 400        | INVALID_REQUEST | maxCapacity   | 음수 정원             |
+    | 스프링      | 10          | -100  | 400        | INVALID_REQUEST | price         | 음수 가격             |
 ```
 
 ### 10.7 가격 0원 허용 (무료 강의)
@@ -643,7 +689,33 @@ Scenario: 정렬과 페이지네이션을 함께 적용 [SC-COURSE-LIST-COMBO-01
   And content는 enrollment_count 내림차순 11~20위에 해당하는 강의들이다
 ```
 
-### 11.11 N+1 미발생 보장
+### 11.11 정렬 tiebreaker — 동률 결정성
+
+```gherkin
+Scenario: 정렬 1차 키 동률 시 다단 tiebreaker로 결정적 순서 [SC-COURSE-LIST-TIEBREAKER-01]
+  Given 다음 강의들이 등록되어 있다 (모두 enrollment_count=0)
+    | id  | title  | createdAt              |
+    | 100 | 강의 A | 2026-04-01T10:00:00Z   |
+    | 101 | 강의 B | 2026-04-15T10:00:00Z   |
+    | 102 | 강의 C | 2026-04-15T10:00:00Z   |
+    | 103 | 강의 D | 2026-04-30T10:00:00Z   |
+  When GET /api/courses?sort=popular을 호출하면
+  Then content는 [D, C, B, A] 순서이다
+  # 1차 enrollment_count 동률 → 2차 created_at DESC → [D, B/C, A]
+  # B/C는 created_at 동률 → 3차 id DESC → C(102), B(101)
+
+Scenario: 페이지네이션에서 동률 강의 중복·누락 없음 [SC-COURSE-LIST-TIEBREAKER-02]
+  Given 25개의 강의가 모두 enrollment_count=0으로 등록되어 있다
+  When GET /api/courses?sort=popular&page=0&size=10
+  And  GET /api/courses?sort=popular&page=1&size=10
+  And  GET /api/courses?sort=popular&page=2&size=10을 호출하면
+  Then 세 페이지 응답의 content를 합치면 정확히 25개의 서로 다른 강의이다
+  And 중복 또는 누락이 없다
+```
+
+> 1차 키 동률(특히 신규 강의 다수 시 `enrollment_count=0` 또는 `rate=0` 흔함) 환경에서도 `created_at DESC, id DESC` 다단 tiebreaker로 페이지 안정성 보장. [api-spec.md §4.3](./api-spec.md) 참조.
+
+### 11.12 N+1 미발생 보장
 
 ```gherkin
 Scenario: 강의 목록 조회는 단일 쿼리로 instructor 정보를 함께 가져온다 [SC-COURSE-LIST-NPLUS1-01]
@@ -723,16 +795,29 @@ Scenario Outline: 요청 입력 검증 실패 [SC-ENROLL-03]
   And 에러 코드는 "INVALID_REQUEST"이다
 
   Examples:
-    | courseIds   | 사유            |
-    | (omitted)   | courseIds 누락  |
-    | []          | 빈 배열         |
-    | [...51개]   | 50개 초과       |
-    | ["abc"]     | 정수 아닌 ID    |
+    | courseIds      | 사유                       |
+    | (omitted)      | courseIds 누락             |
+    | []             | 빈 배열                    |
+    | [...51개]      | 50개 초과                  |
+    | ["abc"]        | 정수 아닌 ID               |
+    | [100, 0]       | 0 포함 (@Positive 위반)    |
+    | [100, -1]      | 음수 포함 (@Positive 위반) |
+    | [100, null]    | null 포함 (@NotNull 위반)  |
 
-Scenario: X-User-Id 누락 [SC-ENROLL-04]
-  When X-User-Id 헤더 없이 신청을 요청하면
+Scenario Outline: X-User-Id 인증 실패 [SC-ENROLL-04]
+  When X-User-Id가 "<header>" 상태로 신청을 요청하면
   Then 응답 코드는 401이다
   And 에러 코드는 "UNAUTHORIZED"이다
+  And details.reason은 "<reason>"이다
+
+  Examples:
+    | header       | reason          |
+    | (omitted)    | MISSING         |
+    | "abc"        | INVALID_FORMAT  |
+    | "-1"         | INVALID_FORMAT  |
+    | "0"          | INVALID_FORMAT  |
+    | ""           | INVALID_FORMAT  |
+    | "999999"     | USER_NOT_FOUND  |
 
 Scenario: 존재하지 않는 강의 ID 포함 [SC-ENROLL-05]
   Given 강의 100은 존재하지만 강의 999는 존재하지 않는다
@@ -763,7 +848,25 @@ Scenario: 다수 강의 신청 중 일부 성공·일부 실패 [SC-ENROLL-PARTI
 
 > PRD §5.3.2 "다중 강의 신청 시 일부는 성공하고 일부는 실패할 수 있다 → 부분 성공/실패에 대한 응답 형식이 명확해야 한다"의 직접 검증.
 
-### 12.5 동시성 시나리오 ⚠️ 핵심
+### 12.5 단일 요청 내 중복 courseId
+
+```gherkin
+Scenario: 단일 요청 내 동일 courseId 중복 — 첫 건 성공, 나머지 DUPLICATE [SC-ENROLL-DEDUP-01]
+  Given 강의 100은 정원 여유가 있고 "이수강"은 신청 이력이 없다
+  When "이수강"이 courseIds=[100, 100, 101]로 신청을 요청하면
+  Then 응답 코드는 200이다
+  And results의 길이는 3이다 (입력↔응답 1:1 매핑 보존)
+  And results[0]은 courseId=100, status="SUCCESS"이다
+  And results[1]은 courseId=100, status="FAILED", errorCode="DUPLICATE_ENROLLMENT"이다
+  And results[2]은 courseId=101, status="SUCCESS"이다
+  And summary는 total=3, succeeded=2, failed=1이다
+  And 강의 100의 enrollment_count는 1만큼만 증가한다
+  And enrollments 테이블에 (이수강, 100) 레코드는 정확히 1개이다
+```
+
+> dedup을 서버에서 silent 처리하지 않음 — DB 유니크 제약 `(user_id, course_id)`이 두 번째 100을 자연스럽게 차단. 입력↔응답 1:1 매핑이 보존되어 클라이언트가 결과를 인덱스 기반으로 처리 가능. [api-spec.md §4.4](./api-spec.md) 참조.
+
+### 12.6 동시성 시나리오 ⚠️ 핵심
 
 ```gherkin
 Scenario: 정원 10명 강의에 동시 100건 신청 시 정확히 10건만 성공 [SC-ENROLL-CONCURRENCY-01]
@@ -795,7 +898,7 @@ Scenario: 다수 회원이 다수 강의를 동시 신청 시 데드락 미발�
 > SC-ENROLL-CONCURRENCY-01은 PRD §5.3.2 "정원 초과가 절대 발생하지 않아야 한다 (over-booking 방지)"의 직접 검증.
 > SC-ENROLL-CONCURRENCY-03은 조건부 UPDATE의 데드락 회피 특성 검증. [concurrency.md §2.2](./concurrency.md) 참조.
 
-### 12.6 멱등성 시나리오
+### 12.7 멱등성 시나리오
 
 ```gherkin
 Scenario: 동일 멱등키 재요청 시 저장된 응답 반환 [SC-ENROLL-IDEMPOTENT-01]
@@ -807,11 +910,17 @@ Scenario: 동일 멱등키 재요청 시 저장된 응답 반환 [SC-ENROLL-IDEM
   And 강의 100의 enrollment_count는 여전히 1이다 (증가하지 않음)
   And enrollments 테이블에 새 레코드가 생성되지 않는다
 
-Scenario: 동일 멱등키 + 다른 본문 [SC-ENROLL-IDEMPOTENT-02]
-  Given "이수강"이 Idempotency-Key="abc-123"으로 courseIds=[100]을 신청한 이력이 있다
-  When "이수강"이 동일 Idempotency-Key="abc-123"으로 courseIds=[101]을 신청하면
+Scenario Outline: 동일 멱등키 + 다른 본문 → 422 (byte-equal 비교) [SC-ENROLL-IDEMPOTENT-02]
+  Given "이수강"이 Idempotency-Key="abc-123"으로 <firstBody>로 신청한 이력이 있다
+  When "이수강"이 동일 Idempotency-Key="abc-123"으로 <secondBody>로 신청하면
   Then 응답 코드는 422이다
   And 에러 코드는 "IDEMPOTENT_REQUEST_MISMATCH"이다
+
+  Examples:
+    | firstBody             | secondBody             | 사유                          |
+    | courseIds=[100]       | courseIds=[101]        | 강의 ID 다름                  |
+    | courseIds=[100, 101]  | courseIds=[101, 100]   | 순서만 다름 (byte-equal 비교) |
+    | courseIds=[100]       | courseIds=[100, 200]   | 길이 다름                     |
 
 Scenario: 처리 중인 멱등키 재요청 [SC-ENROLL-IDEMPOTENT-03]
   Given "이수강"이 Idempotency-Key="abc-123"으로 요청을 보냈고 처리 중이다 (IN_PROGRESS)
@@ -841,11 +950,23 @@ Scenario: IN_PROGRESS 상태가 30초 초과 시 stale 처리 [SC-ENROLL-IDEMPOT
   When 동일 키로 동일 본문 요청이 도착하면
   Then 409가 아닌 새 처리로 진행한다 (stale 정리 후 재처리)
   And 정상 응답이 반환된다
+
+Scenario: 응답 16KB 초과 시 캐시 미적용 → R3로 정합성 방어 [SC-ENROLL-IDEMPOTENT-LARGE-01]
+  Given "이수강"이 Idempotency-Key="big-key"로 50개 강의를 신청한 응답이 16KB를 초과하는 상황이다
+  And 1차 요청은 처리 완료되어 50개 강의의 enrollment_count가 모두 1씩 증가한 상태이다
+  When "이수강"이 동일 Idempotency-Key="big-key"와 동일 본문으로 다시 요청하면
+  Then 응답 코드는 200이다
+  And idempotency_keys 테이블의 response_body 컬럼은 NULL이다 (16KB 초과로 캐시 미저장)
+  And 두 번째 응답의 모든 results[].status는 "FAILED"이다
+  And 두 번째 응답의 모든 results[].errorCode는 "DUPLICATE_ENROLLMENT"이다 (R3 방어 동작)
+  And 50개 강의 모두 enrollment_count가 추가 증가하지 않는다
+  And enrollments 테이블의 (이수강, courseId) 레코드는 각 강의당 정확히 1개를 유지한다
 ```
 
-> SC-ENROLL-IDEMPOTENT-05, 06은 [concurrency.md §3.4, §3.5](./concurrency.md)의 TTL/타임아웃 정책 직접 검증.
+> SC-ENROLL-IDEMPOTENT-05, 06은 [concurrency.md §3.4](./concurrency.md)의 TTL/타임아웃 정책 직접 검증.
+> SC-ENROLL-IDEMPOTENT-LARGE-01은 [concurrency.md §3.5](./concurrency.md)의 응답 본문 상한 정책 + R3(DB 유니크 제약)이 캐시 미적용 시에도 정합성을 방어함을 검증. 3중 방어막의 독립성 입증.
 
-### 12.7 정합성 검증 — PRD §6.2
+### 12.8 정합성 검증 — PRD §6.2
 
 ```gherkin
 Scenario: 카운터와 실제 신청 레코드 수의 일치 [SC-ENROLL-INTEGRITY-01]
@@ -864,15 +985,65 @@ Scenario: 카운터와 실제 신청 레코드 수의 일치 [SC-ENROLL-INTEGRIT
 
 ---
 
-## 13. 시나리오 ↔ 테스트 매핑
+## 13. Common Feature — HTTP / Body 파싱 시나리오
 
-### 13.1 매핑 원칙
+관련 API: 모든 POST 엔드포인트 공통. 정책 정의: [api-spec.md §3](./api-spec.md) (`INVALID_REQUEST` 코드의 HTTP 400/415 양쪽 적용 + `details.reason` 힌트).
+
+### 13.1 Feature 개요
+
+```gherkin
+Feature: HTTP 레벨 입력 검증
+  Content-Type, JSON 파싱 등 모든 POST API 공통의 HTTP 레이어 검증.
+  Spring 기본 동작(HttpMessageNotReadableException, HttpMediaTypeNotSupportedException)을
+  우리 에러 응답 형식 ({code, message, details})으로 변환한다.
+```
+
+### 13.2 Content-Type 처리
+
+```gherkin
+Scenario Outline: 미지원 Content-Type → 415 [SC-COMMON-CONTENT-TYPE-01]
+  When POST /api/users에 Content-Type "<contentType>"으로 요청을 보내면
+  Then 응답 코드는 415이다
+  And 에러 코드는 "INVALID_REQUEST"이다
+  And details.reason은 "UNSUPPORTED_MEDIA_TYPE"이다
+
+  Examples:
+    | contentType         |
+    | (헤더 누락)          |
+    | text/plain           |
+    | application/xml      |
+```
+
+### 13.3 Malformed JSON / 빈 본문
+
+```gherkin
+Scenario Outline: 본문 파싱 실패 → 400 [SC-COMMON-MALFORMED-01]
+  When POST /api/users에 Content-Type=application/json으로 "<body>"를 전송하면
+  Then 응답 코드는 400이다
+  And 에러 코드는 "INVALID_REQUEST"이다
+  And details.reason은 "<reason>"이다
+
+  Examples:
+    | body                  | reason          |
+    | (빈 본문)              | EMPTY_BODY      |
+    | { "name": "홍         | MALFORMED_BODY  |
+    | { name: 홍길동 }       | MALFORMED_BODY  |
+    | not-a-json            | MALFORMED_BODY  |
+```
+
+> 본 시나리오는 모든 POST API에 공통 적용. `/api/users`를 대표 엔드포인트로 검증하되, 통합 테스트에서 `/api/courses`, `/api/enrollments`도 동일 동작을 spot check.
+
+---
+
+## 14. 시나리오 ↔ 테스트 매핑
+
+### 14.1 매핑 원칙
 
 - 각 시나리오는 **하나의 테스트 메서드와 1:1 매핑**된다.
 - 테스트 메서드 위에 `@DisplayName("[SC-XXX-NN] 한국어 제목")` 명시.
 - Scenario Outline은 **Parameterized Test 1개**에 매핑되며, Examples 행 수만큼 케이스가 실행된다.
 
-### 13.2 전체 매핑 표
+### 14.2 전체 매핑 표
 
 #### Domain: User
 
@@ -882,7 +1053,7 @@ Scenario: 카운터와 실제 신청 레코드 수의 일치 [SC-ENROLL-INTEGRIT
 | `SC-USER-02` | `UserSignUpControllerTest` | `signUp_입력_검증_실패` (Parameterized) | 슬라이스 |
 | `SC-USER-03` | `PasswordPolicyTest` + `UserSignUpControllerTest` | 단위 + 슬라이스 (Parameterized) | 단위/슬라이스 |
 | `SC-USER-04` | `UserSignUpIntegrationTest` | `signUp_이메일_중복시_409` | 통합 |
-| `SC-USER-04-CASE` | `UserSignUpIntegrationTest` | `signUp_이메일_대소문자_정책` | 통합 |
+| `SC-USER-04-CASE` | `UserSignUpIntegrationTest` | `signUp_이메일_정규화_후_중복_409` | 통합 |
 | `SC-USER-05` | `UserSignUpIntegrationTest` | `signUp_강사로_정상_가입` | 통합 |
 | `SC-USER-06` | `PasswordHashingTest` | `password_평문_저장_금지` | 통합 |
 | `SC-USER-07` | `PasswordPolicyTest` | `password_2종_조합_통과` (Parameterized) | 단위 |
@@ -915,6 +1086,8 @@ Scenario: 카운터와 실제 신청 레코드 수의 일치 [SC-ENROLL-INTEGRIT
 | `SC-COURSE-LIST-08-OOR` | `CourseListIntegrationTest` | `list_범위_초과_페이지` | 통합 |
 | `SC-COURSE-LIST-09` | `CourseListIntegrationTest` | `list_응답_필수_필드_5개` | 통합 |
 | `SC-COURSE-LIST-COMBO-01` | `CourseListIntegrationTest` | `list_정렬과_페이지네이션_결합` | 통합 |
+| `SC-COURSE-LIST-TIEBREAKER-01` | `CourseListRepositoryTest` | `list_정렬_동률_시_다단_tiebreaker` | 슬라이스 |
+| `SC-COURSE-LIST-TIEBREAKER-02` | `CourseListIntegrationTest` | `list_페이지네이션_동률_중복_누락_없음` | 통합 |
 | `SC-COURSE-LIST-NPLUS1-01` | `CourseListNPlusOneTest` | `list_N_plus_1_미발생_검증` | 통합 |
 
 #### Domain: Enrollment
@@ -924,11 +1097,12 @@ Scenario: 카운터와 실제 신청 레코드 수의 일치 [SC-ENROLL-INTEGRIT
 | `SC-ENROLL-01` | `EnrollmentIntegrationTest` | `enroll_다수_강의_전체_성공` | 통합 |
 | `SC-ENROLL-02` | `EnrollmentIntegrationTest` | `enroll_모두_정원_초과` | 통합 |
 | `SC-ENROLL-03` | `EnrollmentControllerTest` | `enroll_입력_검증_실패` (Parameterized) | 슬라이스 |
-| `SC-ENROLL-04` | `EnrollmentControllerTest` | `enroll_X_User_Id_누락` | 슬라이스 |
+| `SC-ENROLL-04` | `EnrollmentControllerTest` | `enroll_X_User_Id_인증_실패` (Parameterized) | 슬라이스 |
 | `SC-ENROLL-05` | `EnrollmentIntegrationTest` | `enroll_존재하지_않는_강의_부분_실패` | 통합 |
 | `SC-ENROLL-06` | `EnrollmentIntegrationTest` | `enroll_강사도_신청_가능` | 통합 |
 | `SC-ENROLL-07` | `EnrollmentIntegrationTest` | `enroll_자신의_강의_신청_가능` | 통합 |
 | `SC-ENROLL-PARTIAL-01` | `EnrollmentIntegrationTest` | `enroll_부분_성공_실패_응답_구조` | 통합 |
+| `SC-ENROLL-DEDUP-01` | `EnrollmentIntegrationTest` | `enroll_단일_요청_내_중복_courseId` | 통합 |
 | `SC-ENROLL-CONCURRENCY-01` | `EnrollmentConcurrencyTest` | `enroll_정원_10_동시_100건` | 동시성 |
 | `SC-ENROLL-CONCURRENCY-02` | `EnrollmentConcurrencyTest` | `enroll_동일_회원_동시_중복_방어` | 동시성 |
 | `SC-ENROLL-CONCURRENCY-03` | `EnrollmentConcurrencyTest` | `enroll_다수_강의_동시_데드락_미발생` | 동시성 |
@@ -938,25 +1112,33 @@ Scenario: 카운터와 실제 신청 레코드 수의 일치 [SC-ENROLL-INTEGRIT
 | `SC-ENROLL-IDEMPOTENT-04` | `EnrollmentControllerTest` | `enroll_멱등키_형식_오류` (Parameterized) | 슬라이스 |
 | `SC-ENROLL-IDEMPOTENT-05` | `EnrollmentIdempotencyTest` | `enroll_TTL_만료_후_재처리` | 통합 |
 | `SC-ENROLL-IDEMPOTENT-06` | `EnrollmentIdempotencyTest` | `enroll_IN_PROGRESS_30초_초과_stale_처리` | 통합 |
+| `SC-ENROLL-IDEMPOTENT-LARGE-01` | `EnrollmentIdempotencyTest` | `enroll_응답_16KB_초과_캐시_미적용_R3_방어` | 통합 |
 | `SC-ENROLL-INTEGRITY-01` | `EnrollmentIntegrityTest` | `enroll_카운터와_레코드_일치` | 통합 |
 
-### 13.3 PRD 평가 기준 ↔ 시나리오 매핑
+#### Domain: Common (HTTP / Body 파싱)
+
+| 시나리오 ID | 테스트 클래스 | 테스트 메서드 | 레이어 |
+|------------|--------------|--------------|--------|
+| `SC-COMMON-CONTENT-TYPE-01` | `HttpRequestValidationTest` | `request_미지원_Content_Type_415` (Parameterized) | 슬라이스 |
+| `SC-COMMON-MALFORMED-01` | `HttpRequestValidationTest` | `request_본문_파싱_실패_400` (Parameterized) | 슬라이스 |
+
+### 14.3 PRD 평가 기준 ↔ 시나리오 매핑
 
 PRD §10의 평가 항목과 본 카탈로그의 직접 대응.
 
 | PRD 평가 기준 | 대응 시나리오 |
 |--------------|--------------|
 | 모든 요구사항이 구현되었는가 | 본 카탈로그 전체 (PRD §5.x → SC-XXX 1:1 매핑) |
-| 예외 상황이 충분히 고려되었는가 | 모든 `Scenario Outline` (입력 검증), `SC-USER-CONCURRENCY-01`, `SC-ENROLL-CONCURRENCY-XX`, `SC-ENROLL-IDEMPOTENT-XX` |
+| 예외 상황이 충분히 고려되었는가 | 모든 `Scenario Outline` (입력 검증·길이 경계·trim), `SC-USER-CONCURRENCY-01`, `SC-ENROLL-CONCURRENCY-XX`, `SC-ENROLL-IDEMPOTENT-XX`, `SC-ENROLL-DEDUP-01`, `SC-COURSE-LIST-TIEBREAKER-XX`, `SC-COMMON-XX` |
 | 설계가 간결하고 효율적인가 | [concurrency.md](./concurrency.md), [architecture.md](./architecture.md)의 결정 3단 기술 |
 | API 스펙이 명확한가 | [api-spec.md](./api-spec.md) + 본 시나리오 ID 역참조 |
 | 테스트 코드가 작성되어 있는가 | 본 §13.2 매핑 표 (시나리오 ↔ 테스트 메서드 1:1) |
 
 ---
 
-## 14. 테스트 실행 가이드
+## 15. 테스트 실행 가이드
 
-### 14.1 전체 테스트 실행
+### 15.1 전체 테스트 실행
 
 ```bash
 ./gradlew test
@@ -966,7 +1148,7 @@ PRD §10의 평가 항목과 본 카탈로그의 직접 대응.
 - H2 인메모리 DB 자동 기동.
 - 결과: `build/reports/tests/test/index.html`.
 
-### 14.2 레이어별 실행
+### 15.2 레이어별 실행
 
 테스트 클래스명 컨벤션을 활용한 필터링.
 
@@ -981,7 +1163,7 @@ PRD §10의 평가 항목과 본 카탈로그의 직접 대응.
 ./gradlew test --tests "*IdempotencyTest"
 ```
 
-### 14.3 특정 시나리오 실행
+### 15.3 특정 시나리오 실행
 
 `@DisplayName`에 시나리오 ID가 포함되어 있으므로 IDE에서 ID로 검색 가능.
 빌드 도구로 단일 메서드 실행:
@@ -990,17 +1172,17 @@ PRD §10의 평가 항목과 본 카탈로그의 직접 대응.
 ./gradlew test --tests "EnrollmentConcurrencyTest.enroll_정원_10_동시_100건"
 ```
 
-### 14.4 동시성 테스트 주의사항
+### 15.4 동시성 테스트 주의사항
 
 - 동시성 테스트는 **트랜잭션 격리(`@Transactional`)를 사용하지 않는다** — 실제 커밋 발생을 검증해야 함.
 - 각 테스트 후 `@AfterEach`에서 명시적으로 `enrollments`, `idempotency_keys`, `courses` 카운터를 초기화한다.
 - `Thread.sleep` 대신 `CountDownLatch`로 동시 출발을 보장한다 (Part 1 §3.4 패턴).
 
-### 14.5 정합성 검증 자동 실행
+### 15.5 정합성 검증 자동 실행
 
 `SC-ENROLL-INTEGRITY-01`은 다른 동시성/멱등성 테스트가 끝난 후 **마지막 검증 테스트**로 실행되도록 `@TestMethodOrder(OrderAnnotation.class)`로 순서를 강제한다.
 
-### 14.6 평가자용 빠른 검증 시퀀스
+### 15.6 평가자용 빠른 검증 시퀀스
 
 평가 시점에 다음 순서로 실행하면 핵심 품질 기준을 빠르게 확인할 수 있다.
 
